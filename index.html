@@ -2592,28 +2592,6 @@
               `;
             }).join('');
       }
-    }).join('');
-
-      const wdBox = document.getElementById('member-wd-history-list');
-      const myWds = state.withdrawals.filter(w => w.isCurrentUser);
-      wdBox.innerHTML = myWds.length === 0
-        ? `<p class="text-slate-500 font-sans">No withdrawals submitted yet.</p>`
-        : myWds.map(w => {
-            const isApproved = w.status === 'Successful';
-            const isRejected = w.status === 'Withdrawal Failed / Rejected';
-            const badgeClass = isApproved ? 'bg-emerald-500/20 text-emerald-300 border-emerald-400/50' : isRejected ? 'bg-rose-500/20 text-rose-300 border-rose-400/50' : 'bg-amber-500/20 text-amber-300 border-amber-400/50';
-            return `
-              <div class="p-3 rounded-xl bg-slate-900 border ${isApproved ? 'border-emerald-500/40' : isRejected ? 'border-rose-500/50' : 'border-amber-500/40'} space-y-1">
-                <div class="flex items-center justify-between">
-                  <span class="font-bold text-white">${w.id} • ${w.amount} ${w.asset}</span>
-                  <span class="px-2 py-0.5 rounded border text-[10px] font-bold ${badgeClass}">${w.status}</span>
-                </div>
-                <p class="text-[10px] text-slate-400">To: ${w.destination} • ${w.timestamp}</p>
-                ${isRejected ? `<p class="text-[11px] text-rose-300 bg-rose-500/10 px-2 py-1 rounded mt-1"><strong>Reason:</strong> ${w.reason} (Balance Refunded)</p>` : ''}
-                ${isApproved ? `<p class="text-[10px] text-emerald-400">✓ Settlement Confirmed on BEP-20 Network</p>` : ''}
-              </div>
-            `;
-          }).join('');
     }
 
     function recalcMainSwap() {
