@@ -3569,7 +3569,29 @@
       if (!data) return;
       isApplyingRemoteSnapshot = true;
       try {
-        Object.assign(state.user, data);
+        const curUid = String((data.memberId || (state.user && state.user.memberId)) || "").trim().toUpperCase();
+        let localSnap = null;
+        try {
+          if (curUid) {
+            const rawL = localStorage.getItem(`nfx_account_${curUid}`);
+            if (rawL) localSnap = JSON.parse(rawL);
+          }
+        } catch (_) {}
+        const mergedUser = {
+          ...(localSnap || {}),
+          ...(state.user || {}),
+          ...data
+        };
+        // Ensure wallet balances (usdtBalance, bnbBalance, nfxBalance) are explicit numbers and synced directly to state.user
+        if (data.usdtBalance !== undefined) mergedUser.usdtBalance = Number(data.usdtBalance) || 0;
+        if (data.bnbBalance !== undefined) mergedUser.bnbBalance = Number(data.bnbBalance) || 0;
+        if (data.nfxBalance !== undefined) mergedUser.nfxBalance = Number(data.nfxBalance) || 0;
+        Object.assign(state.user, mergedUser);
+        if (curUid) {
+          try {
+            localStorage.setItem(`nfx_account_${curUid}`, JSON.stringify(mergedUser));
+          } catch (_) {}
+        }
         if (Array.isArray(data.activePlans)) state.activePlans = data.activePlans;
         if (Array.isArray(data.teamMembers)) state.teamMembers = data.teamMembers;
         if (data.teamCommissionEarned !== undefined) state.teamCommissionEarned = Number(data.teamCommissionEarned) || 0;
@@ -9304,7 +9326,7 @@
     const walletAddr = (document.getElementById("adm-dep-wallet-box")?.value || "").trim();
     const amount = parseFloat(document.getElementById("adm-dep-amount-box")?.value);
     const chainCombo = (document.getElementById("adm-dep-chain-box")?.value || "USDT|BNB Smart Chain (BEP-20)").split("|");
-    const asset = chainCombo[0] || "USDT";
+    const asset = (chainCombo[0] || "USDT").toUpperCase();
     const chain = chainCombo[1] || "BNB Smart Chain (BEP-20)";
     const txHash = (document.getElementById("adm-dep-txhash-box")?.value || "").trim();
 
@@ -9317,13 +9339,13 @@
 
     const existingMember = await resolveAnyMemberRecord(uid);
     const targetMember = existingMember
-      ? { ...existingMember, memberId: uid, registered: true }
+      ? { ...existingMember, memberId: uid, uid, registered: true }
       : {
           registered: true,
           memberId: uid,
           uid,
           username: uid,
-          referralCode: makeDistinctReferralCode(uid),
+          referralCode: typeof makeDistinctReferralCode === "function" ? makeDistinctReferralCode(uid) : ("REF" + uid.slice(-6)),
           connectedWallet: "SafePal",
           extAddress: walletAddr,
           usdtBalance: 0,
@@ -9337,11 +9359,24 @@
     if (!targetMember.extAddress) targetMember.extAddress = walletAddr;
     if (!targetMember.connectedWallet) targetMember.connectedWallet = "SafePal";
 
+    // Credit directly into the member's usable wallet balance (usdtBalance or bnbBalance)
+    const prevUsdt = Number(targetMember.usdtBalance || 0);
+    const prevBnb = Number(targetMember.bnbBalance || 0);
     if (asset === "BNB") {
-      targetMember.bnbBalance = +(Number(targetMember.bnbBalance || 0) + amount).toFixed(4);
+      targetMember.bnbBalance = +(prevBnb + amount).toFixed(4);
     } else {
-      targetMember.usdtBalance = +(Number(targetMember.usdtBalance || 0) + amount).toFixed(2);
+      targetMember.usdtBalance = +(prevUsdt + amount).toFixed(2);
     }
+    // Keep holdings/plans untouched; this deposit goes strictly to the wallet balance
+    targetMember.lastDirectWalletCredit = {
+      uid,
+      asset,
+      amount,
+      newUsdtBalance: Number(targetMember.usdtBalance || 0),
+      newBnbBalance: Number(targetMember.bnbBalance || 0),
+      txHash,
+      at: Date.now()
+    };
 
     const isCurrentLoggedInMember =
       typeof state !== "undefined" &&
@@ -9360,6 +9395,7 @@
       amount,
       txHash,
       status: "Verified",
+      creditedTo: "WALLET",
       createdAt: new Date().toLocaleString(),
       isCurrentUser: isCurrentLoggedInMember
     };
@@ -9371,8 +9407,8 @@
       state.notifications = Array.isArray(state.notifications) ? state.notifications : [];
       state.notifications.unshift({
         id: "NOTIF-DEP-" + Date.now(),
-        title: "Deposit Successful!",
-        description: `${amount.toFixed(2)} ${asset} deposited to your wallet (${walletAddr.slice(0, 10)}...) • Tx: ${txHash.slice(0, 14)}...`,
+        title: "Wallet Deposit Credited!",
+        description: `+${amount.toFixed(2)} ${asset} added directly to your Wallet balance • Tx: ${txHash.slice(0, 14)}...`,
         photo: "",
         targetUid: uid,
         mode: "BELL",
@@ -9381,19 +9417,45 @@
       });
 
       if (isCurrentLoggedInMember) {
-        Object.assign(state.user, targetMember);
+        state.user.usdtBalance = Number(targetMember.usdtBalance || 0);
+        state.user.bnbBalance = Number(targetMember.bnbBalance || 0);
+        state.user.nfxBalance = Number(targetMember.nfxBalance || 0);
+        state.user.registered = true;
       }
     }
 
     localStorage.setItem(`nfx_account_${uid}`, JSON.stringify(targetMember));
     if (targetMember.username) {
-      localStorage.setItem(`nfx_user_${String(targetMember.username).toLowerCase()}`, JSON.stringify(targetMember));
+      localStorage.setItem(`nfx_user_${String(targetMember.username).trim().toLowerCase()}`, JSON.stringify(targetMember));
     }
 
-    // Persist to Firestore so the member's phone receives real usable balance & Deposit History immediately
+    // Also update shared storage snapshot if the currently logged-in user matches
+    try {
+      if (typeof STORAGE_KEY !== "undefined") {
+        const rawSnap = localStorage.getItem(STORAGE_KEY);
+        if (rawSnap) {
+          const snapObj = JSON.parse(rawSnap);
+          snapObj.deposits = (typeof state !== "undefined" && Array.isArray(state.deposits)) ? state.deposits : (snapObj.deposits || []);
+          if (snapObj.user && String(snapObj.user.memberId || "").toUpperCase() === uid) {
+            snapObj.user.usdtBalance = Number(targetMember.usdtBalance || 0);
+            snapObj.user.bnbBalance = Number(targetMember.bnbBalance || 0);
+          }
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(snapObj));
+        }
+      }
+    } catch (_) {}
+
+    // Persist directly to Firestore users/{uid} & platformSettings/nfx_token
     try {
       await setDoc(doc(dbAdminOps, "users", uid), {
-        ...targetMember,
+        registered: true,
+        memberId: uid,
+        uid,
+        username: targetMember.username || uid,
+        usdtBalance: Number(targetMember.usdtBalance || 0),
+        bnbBalance: Number(targetMember.bnbBalance || 0),
+        nfxBalance: Number(targetMember.nfxBalance || 0),
+        lastDirectWalletCredit: targetMember.lastDirectWalletCredit,
         updatedAt: serverTimestamp()
       }, { merge: true });
 
@@ -9401,7 +9463,7 @@
         await window.syncPlatformSettingsToCloud();
       } else {
         await setDoc(doc(dbAdminOps, "platformSettings", "nfx_token"), {
-          deposits: state.deposits || [],
+          deposits: (typeof state !== "undefined" && state.deposits) ? state.deposits : [depEntry],
           updatedAt: serverTimestamp()
         }, { merge: true });
       }
@@ -9409,7 +9471,6 @@
       console.warn("Admin direct deposit cloud sync:", err);
     }
 
-    if (typeof persistSharedState === "function") persistSharedState();
     if (typeof renderMemberHistories === "function") renderMemberHistories();
     if (typeof renderAdminTables === "function") renderAdminTables();
     if (typeof window.renderAdminUnifiedDepositPanel === "function") window.renderAdminUnifiedDepositPanel();
@@ -9417,79 +9478,25 @@
     if (typeof window.renderAdminMemberDirectory === "function") window.renderAdminMemberDirectory();
     if (typeof syncUI === "function") syncUI();
 
-    const balEl = document.getElementById("adm-dep-current-bal-summary");
-    if (balEl) {
-      balEl.textContent = `Updated Balance: $${Number(targetMember.usdtBalance || 0).toFixed(2)} USDT | ${Number(targetMember.nfxBalance || 0).toFixed(4)} NFX`;
+    // Force immediate DOM update on all wallet balance elements
+    const uStr = "$" + Number(targetMember.usdtBalance || 0).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    const bStr = Number(targetMember.bnbBalance || 0).toFixed(4) + " BNB";
+    if (isCurrentLoggedInMember) {
+      document.querySelectorAll(".ui-usdt-bal").forEach(el => { el.textContent = uStr; });
+      document.querySelectorAll(".ui-bnb-bal").forEach(el => { el.textContent = bStr; });
+    }
+
+    const balSum = document.getElementById("adm-dep-current-bal-summary");
+    if (balSum && (document.getElementById("adm-dep-uid-box")?.value || "").trim().toUpperCase() === uid) {
+      balSum.textContent = `Current Wallet Balance: $${Number(targetMember.usdtBalance || 0).toFixed(2)} USDT | ${Number(targetMember.bnbBalance || 0).toFixed(4)} BNB`;
     }
 
     if (typeof triggerSystemPopup === "function") {
       triggerSystemPopup(
-        "Deposit Credited & Synced!",
-        `Credited ${amount} ${asset} to @${targetMember.username} (${uid}) • Tx: ${txHash.slice(0, 12)}...`
+        "Credited Directly to Member Wallet!",
+        `+${amount.toFixed(2)} ${asset} added to @${targetMember.username || uid} (${uid}) Wallet (New Wallet: $${Number(targetMember.usdtBalance || 0).toFixed(2)} USDT).`
       );
-    } else if (typeof notify === "function") {
-      notify("Deposit Credited!", `Added ${amount} ${asset} to ${uid}.`);
     }
-  };
-
-  window.addEventListener("DOMContentLoaded", () => {
-    injectAdminCreateAndDepositPanels();
-
-    // Ensure every member's Deposit History displays all deposits belonging to their UID
-    const origRenderMemberHist = window.renderMemberHistories;
-    if (typeof origRenderMemberHist === "function") {
-      window.renderMemberHistories = function() {
-        if (typeof state !== "undefined" && state.user && state.user.memberId && Array.isArray(state.deposits)) {
-          const myUid = String(state.user.memberId).toUpperCase();
-          state.deposits.forEach(d => {
-            if (String(d.memberId || "").toUpperCase() === myUid) {
-              d.isCurrentUser = true;
-            }
-          });
-        }
-        origRenderMemberHist.apply(this, arguments);
-      };
-    }
-
-    const origRenderAdminTables = window.renderAdminTables;
-    if (typeof origRenderAdminTables === "function") {
-      window.renderAdminTables = function() {
-        origRenderAdminTables.apply(this, arguments);
-        injectAdminCreateAndDepositPanels();
-      };
-    }
-  });
-</script>
-
-
-<script type="module">
-  import {
-    getFirestore,
-    doc,
-    getDoc,
-    setDoc,
-    collection,
-    query,
-    where,
-    getDocs,
-    serverTimestamp
-  } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js";
-
-  const dbTenLevel = getFirestore();
-  const LEVEL_PCT_MAP = {
-    1: 10,
-    2: 9,
-    3: 8,
-    4: 7,
-    5: 6,
-    6: 5,
-    7: 4,
-    8: 3,
-    9: 2,
-    10: 1
-  };
-  const KNOWN_CODE_TO_UID = {
-    "REFSXBWS5": "NFX-471928"
   };
 
   function getLevelPercent(lvl) {
@@ -10838,6 +10845,365 @@
     setTimeout(renderVisualTenLevelReferralTree, 120);
   });
 })();
+</script>
+
+
+<script type="module">
+  import { getFirestore, doc, getDoc, setDoc, collection, getDocs, serverTimestamp } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js";
+
+  const dbRetro = getFirestore();
+  const RATE_BY_LVL = { 1: 10, 2: 9, 3: 8, 4: 7, 5: 6, 6: 5, 7: 4, 8: 3, 9: 2, 10: 1 };
+
+  function up(v) {
+    return String(v || "").trim().replace(/^@/, "").toUpperCase();
+  }
+
+  function trimStr(v) {
+    return String(v || "").trim().replace(/^@/, "");
+  }
+
+  async function fetchFullMemberSnapshot(uidOrUsername) {
+    const raw = trimStr(uidOrUsername);
+    if (!raw) return null;
+    const upper = up(raw);
+    const lower = raw.toLowerCase();
+
+    // 1. Check active state.user if matching
+    if (typeof state !== "undefined" && state.user) {
+      if (up(state.user.memberId) === upper || trimStr(state.user.username).toLowerCase() === lower) {
+        return {
+          ...state.user,
+          activePlans: Array.isArray(state.activePlans) ? state.activePlans : (state.user.activePlans || [])
+        };
+      }
+    }
+
+    // 2. Check localStorage keys
+    try {
+      const direct = localStorage.getItem(`nfx_account_${upper}`);
+      if (direct) return JSON.parse(direct);
+      const byU = localStorage.getItem(`nfx_user_${lower}`);
+      if (byU) return JSON.parse(byU);
+
+      for (let i = 0; i < localStorage.length; i++) {
+        const k = localStorage.key(i);
+        if (k && k.startsWith("nfx_account_")) {
+          const obj = JSON.parse(localStorage.getItem(k) || "{}");
+          if (obj && (up(obj.memberId) === upper || trimStr(obj.username).toLowerCase() === lower)) {
+            return obj;
+          }
+        }
+      }
+    } catch (_) {}
+
+    // 3. Check Firestore users/{upper}
+    try {
+      const snap = await getDoc(doc(dbRetro, "users", upper));
+      if (snap.exists()) {
+        return { id: snap.id, ...snap.data() };
+      }
+    } catch (_) {}
+
+    // 4. Scan Firestore users collection by username or referralCode
+    try {
+      const allSnap = await getDocs(collection(dbRetro, "users"));
+      let matched = null;
+      allSnap.forEach(d => {
+        if (matched) return;
+        const data = d.data() || {};
+        if (up(data.memberId || d.id) === upper || trimStr(data.username).toLowerCase() === lower) {
+          matched = { id: d.id, ...data };
+        }
+      });
+      if (matched) return matched;
+    } catch (_) {}
+
+    return null;
+  }
+
+  function extractTrueMetricsFromMember(mObj, fallbackUid, fallbackUsername) {
+    const realUid = up((mObj && (mObj.memberId || mObj.uid || mObj.id)) || fallbackUid);
+    const realUsername = trimStr((mObj && mObj.username) || fallbackUsername || realUid);
+
+    const plans = Array.isArray(mObj && mObj.activePlans) ? mObj.activePlans : [];
+    const plansPrincipal = plans.reduce((s, p) => s + Number(p.principalUsd || 0), 0);
+    const plansDailyProfit = plans.reduce((s, p) => s + Number(p.dailyPayoutUsd || 0), 0);
+
+    const storedInvest = Number((mObj && (mObj.investUsd ?? mObj.totalInvestUsd)) || 0);
+    const walletUsdt = Number((mObj && mObj.usdtBalance) || 0);
+    const walletNfxUsd = Number((mObj && mObj.nfxBalance) || 0) * Number((typeof state !== "undefined" && state.token && state.token.price) || 9);
+    const autoCap = Number((mObj && mObj.autoTrading && mObj.autoTrading.capital) || 0);
+
+    const trueInvestUsd = +(Math.max(storedInvest, plansPrincipal + autoCap) || (plansPrincipal + autoCap + walletUsdt)).toFixed(2);
+    const trueDailyProfitUsd = +(
+      plansDailyProfit > 0
+        ? plansDailyProfit
+        : (Number((mObj && mObj.dailyProfitUsd) || 0) || (trueInvestUsd * 0.01))
+    ).toFixed(4);
+
+    const isActive = trueInvestUsd > 0 || trueDailyProfitUsd > 0 || walletUsdt > 0 || walletNfxUsd > 0 || plans.length > 0;
+
+    return {
+      uid: realUid,
+      username: realUsername,
+      investUsd: trueInvestUsd,
+      dailyProfitUsd: trueDailyProfitUsd,
+      active: isActive,
+      joinedAt: (mObj && mObj.joinedAt) || new Date().toLocaleString()
+    };
+  }
+
+  async function writeMemberIntoOwnerChainAndCredit(ownerUid, memberMetrics, level, creditBenefits = true) {
+    const oUid = up(ownerUid);
+    const lvl = Math.min(10, Math.max(1, Number(level || 1)));
+    const ratePct = RATE_BY_LVL[lvl] || 0;
+    if (!oUid || !memberMetrics || !memberMetrics.uid || oUid === memberMetrics.uid) return;
+
+    let ownerDoc = null;
+    try {
+      localStorage.setItem(`nfx_account_${oUid}`, JSON.stringify({}));
+    } catch (_) {}
+
+    ownerDoc = await fetchFullMemberSnapshot(oUid);
+    if (!ownerDoc) {
+      ownerDoc = {
+        registered: true,
+        memberId: oUid,
+        uid: oUid,
+        username: oUid,
+        usdtBalance: 0,
+        bnbBalance: 0,
+        nfxBalance: 0,
+        teamMembers: [],
+        referralJoinHistory: [],
+        teamCommissionEarned: 0,
+        joiningBonusEarned: 0,
+        dailyTeamCommissionEarned: 0
+      };
+    }
+
+    const dailyCommFromMember = +(memberMetrics.dailyProfitUsd * ratePct / 100).toFixed(4);
+    const joinBonusFromMember = +(memberMetrics.investUsd * ratePct / 100).toFixed(2);
+
+    const teamList = Array.isArray(ownerDoc.teamMembers) ? [...ownerDoc.teamMembers] : [];
+    const histList = Array.isArray(ownerDoc.referralJoinHistory) ? [...ownerDoc.referralJoinHistory] : [];
+
+    const existingTeamRow = teamList.find(x => up(x.uid) === memberMetrics.uid);
+    const alreadyCreditedJoin = Boolean(existingTeamRow && existingTeamRow._retroJoinCredited);
+    const alreadyCreditedDaily = Boolean(existingTeamRow && existingTeamRow._retroDailyCredited);
+
+    const rowPayload = {
+      uid: memberMetrics.uid,
+      username: memberMetrics.username,
+      level: lvl,
+      ratePct,
+      referredBy: oUid,
+      refCode: ownerDoc.referralCode || oUid,
+      investUsd: memberMetrics.investUsd,
+      dailyProfitUsd: memberMetrics.dailyProfitUsd,
+      computedDailyComm: dailyCommFromMember,
+      active: memberMetrics.active,
+      bonusUsd: existingTeamRow ? Number(existingTeamRow.bonusUsd || joinBonusFromMember) : joinBonusFromMember,
+      joinedAt: (existingTeamRow && existingTeamRow.joinedAt) || memberMetrics.joinedAt,
+      _retroJoinCredited: alreadyCreditedJoin || (creditBenefits && joinBonusFromMember > 0),
+      _retroDailyCredited: alreadyCreditedDaily || (creditBenefits && dailyCommFromMember > 0)
+    };
+
+    const tIdx = teamList.findIndex(x => up(x.uid) === memberMetrics.uid);
+    if (tIdx >= 0) teamList[tIdx] = { ...teamList[tIdx], ...rowPayload };
+    else teamList.unshift(rowPayload);
+
+    const hIdx = histList.findIndex(x => up(x.uid) === memberMetrics.uid);
+    if (hIdx >= 0) histList[hIdx] = { ...histList[hIdx], ...rowPayload };
+    else histList.unshift(rowPayload);
+
+    ownerDoc.teamMembers = teamList;
+    ownerDoc.referralJoinHistory = histList;
+
+    if (creditBenefits) {
+      let addedUsdt = 0;
+      if (!alreadyCreditedJoin && joinBonusFromMember > 0) {
+        ownerDoc.joiningBonusEarned = +(Number(ownerDoc.joiningBonusEarned || 0) + joinBonusFromMember).toFixed(2);
+        ownerDoc.teamCommissionEarned = +(Number(ownerDoc.teamCommissionEarned || 0) + joinBonusFromMember).toFixed(2);
+        addedUsdt += joinBonusFromMember;
+      }
+      if (!alreadyCreditedDaily && dailyCommFromMember > 0) {
+        ownerDoc.dailyTeamCommissionEarned = +(Number(ownerDoc.dailyTeamCommissionEarned || 0) + dailyCommFromMember).toFixed(4);
+        ownerDoc.teamCommissionEarned = +(Number(ownerDoc.teamCommissionEarned || 0) + dailyCommFromMember).toFixed(4);
+        addedUsdt += dailyCommFromMember;
+      }
+      if (addedUsdt > 0) {
+        ownerDoc.usdtBalance = +(Number(ownerDoc.usdtBalance || 0) + addedUsdt).toFixed(4);
+      }
+    }
+
+    // Save locally
+    try {
+      localStorage.setItem(`nfx_account_${oUid}`, JSON.stringify(ownerDoc));
+      if (ownerDoc.username) {
+        localStorage.setItem(`nfx_user_${trimStr(ownerDoc.username).toLowerCase()}`, JSON.stringify(ownerDoc));
+      }
+    } catch (_) {}
+
+    // Update live state if owner is currently logged in
+    if (typeof state !== "undefined" && state.user && up(state.user.memberId) === oUid) {
+      state.user.usdtBalance = Number(ownerDoc.usdtBalance || 0);
+      state.teamMembers = teamList.filter(x => up(x.uid) !== oUid);
+      state.referralJoinHistory = histList.filter(x => up(x.uid) !== oUid);
+      state.joiningBonusEarned = Number(ownerDoc.joiningBonusEarned || 0);
+      state.teamCommissionEarned = Number(ownerDoc.teamCommissionEarned || 0);
+      state.dailyTeamCommissionEarned = Number(ownerDoc.dailyTeamCommissionEarned || 0);
+      if (typeof persistSharedState === "function") persistSharedState();
+      if (typeof renderTenLevelRegisterChainTable === "function") renderTenLevelRegisterChainTable();
+      if (typeof renderTeamHub === "function") renderTeamHub();
+      if (typeof refreshSeparateTeamAndMembersUI === "function") refreshSeparateTeamAndMembersUI();
+      if (typeof syncUI === "function") syncUI();
+    }
+
+    // Sync to Firestore users/{ownerUid}
+    try {
+      await setDoc(doc(dbRetro, "users", oUid), {
+        ...ownerDoc,
+        memberId: oUid,
+        updatedAt: serverTimestamp()
+      }, { merge: true });
+    } catch (err) {
+      console.warn("Retro owner cloud sync warning:", err);
+    }
+  }
+
+  // Expose Admin-triggered handler: set Old Member UID & Username inside Owner ID and pull true details + benefits
+  window.adminAssignOldMemberToOwner = async function(e) {
+    if (e && typeof e.preventDefault === "function") e.preventDefault();
+
+    const ownerInput = trimStr(document.getElementById("adm-retro-owner-inp")?.value || (typeof state !== "undefined" && state.selectedAdminMemberUid) || "");
+    const memberUidInput = up(document.getElementById("adm-retro-member-uid-inp")?.value || "");
+    const memberUsernameInput = trimStr(document.getElementById("adm-retro-member-user-inp")?.value || "");
+    const levelInput = Math.min(10, Math.max(1, parseInt(document.getElementById("adm-retro-level-inp")?.value || "1", 10)));
+    const creditNow = Boolean(document.getElementById("adm-retro-credit-chk")?.checked);
+
+    if (!ownerInput || !memberUidInput) {
+      if (typeof triggerSystemPopup === "function") {
+        triggerSystemPopup("Required Fields", "Enter Owner UID/Username and the Old Member UID.", "error");
+      }
+      return;
+    }
+
+    const ownerRecord = await fetchFullMemberSnapshot(ownerInput);
+    const targetOwnerUid = up((ownerRecord && (ownerRecord.memberId || ownerRecord.uid || ownerRecord.id)) || ownerInput);
+
+    const oldMemberSnap = await fetchFullMemberSnapshot(memberUidInput);
+    const metrics = extractTrueMetricsFromMember(oldMemberSnap, memberUidInput, memberUsernameInput);
+
+    // Also persist old member's referredBy link to targetOwnerUid
+    if (oldMemberSnap) {
+      const updatedOld = { ...oldMemberSnap, memberId: metrics.uid, username: metrics.username, referredBy: targetOwnerUid };
+      try {
+        localStorage.setItem(`nfx_account_${metrics.uid}`, JSON.stringify(updatedOld));
+        await setDoc(doc(dbRetro, "users", metrics.uid), { ...updatedOld, updatedAt: serverTimestamp() }, { merge: true });
+      } catch (_) {}
+    }
+
+    await writeMemberIntoOwnerChainAndCredit(targetOwnerUid, metrics, levelInput, creditNow);
+
+    if (typeof window.renderAdminMemberDirectory === "function") window.renderAdminMemberDirectory();
+    if (typeof window.renderAdminUnifiedTxHistory === "function") window.renderAdminUnifiedTxHistory();
+
+    if (typeof triggerSystemPopup === "function") {
+      triggerSystemPopup(
+        "Old Member Linked & Synced!",
+        `${metrics.uid} (@${metrics.username}) added to Owner ${targetOwnerUid} at Level ${levelInput} • Invest: $${metrics.investUsd.toFixed(2)} • Daily Profit: $${metrics.dailyProfitUsd.toFixed(4)}/d.`
+      );
+    }
+  };
+
+  function injectAdminOldMemberAssignCard() {
+    const adminDash = document.getElementById("admin-dashboard-screen");
+    if (!adminDash || document.getElementById("adm-retro-old-member-card")) return;
+    const container = adminDash.querySelector(".p-6.space-y-6");
+    if (!container) return;
+
+    const card = document.createElement("div");
+    card.id = "adm-retro-old-member-card";
+    card.className = "cyber-panel rounded-2xl p-5 border-2 border-emerald-400/50 space-y-4";
+    card.innerHTML = `
+      <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-3">
+        <div>
+          <span class="px-2.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 text-[10px] font-black uppercase">Retroactive Referral &amp; True Details Sync</span>
+          <h3 class="text-base font-extrabold text-white mt-0.5">8. Assign Old Member UID &amp; Username to Referral Owner ID (Auto True Details &amp; Benefits)</h3>
+          <p class="text-[11px] text-slate-400">Set only the Old Member UID and Username under the Owner ID—automatically pulls the member's real investment, daily profit, chain level, and credits benefits to the owner wallet.</p>
+        </div>
+      </div>
+
+      <form onsubmit="adminAssignOldMemberToOwner(event)" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 font-mono text-xs items-end">
+        <div>
+          <label class="text-[10px] text-cyan-300 block mb-1">Referral Owner UID / Username</label>
+          <input type="text" id="adm-retro-owner-inp" list="admin-member-uid-datalist" required placeholder="Owner UID (NFX-...)" class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-cyan-500/40 text-white" />
+        </div>
+        <div>
+          <label class="text-[10px] text-emerald-300 block mb-1">Old Member UID</label>
+          <input type="text" id="adm-retro-member-uid-inp" required placeholder="e.g. NFX-123456" class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-emerald-500/40 text-emerald-300" />
+        </div>
+        <div>
+          <label class="text-[10px] text-white block mb-1">Old Member Username</label>
+          <input type="text" id="adm-retro-member-user-inp" placeholder="e.g. rahim_vip" class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white" />
+        </div>
+        <div>
+          <label class="text-[10px] text-amber-300 block mb-1">Chain Level (1–10)</label>
+          <select id="adm-retro-level-inp" class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-amber-500/40 text-amber-300 font-bold">
+            <option value="1">Level 1 (10%)</option>
+            <option value="2">Level 2 (9%)</option>
+            <option value="3">Level 3 (8%)</option>
+            <option value="4">Level 4 (7%)</option>
+            <option value="5">Level 5 (6%)</option>
+            <option value="6">Level 6 (5%)</option>
+            <option value="7">Level 7 (4%)</option>
+            <option value="8">Level 8 (3%)</option>
+            <option value="9">Level 9 (2%)</option>
+            <option value="10">Level 10 (1%)</option>
+          </select>
+        </div>
+        <div class="space-y-2">
+          <label class="flex items-center gap-1.5 text-[10px] font-sans text-slate-300 cursor-pointer">
+            <input type="checkbox" id="adm-retro-credit-chk" checked class="accent-emerald-400" />
+            <span>Auto-credit true benefits to Owner wallet</span>
+          </label>
+          <button type="submit" class="w-full py-2.5 rounded-xl bg-gradient-to-r from-emerald-400 to-cyan-400 text-slate-950 font-sans font-black text-xs uppercase cursor-pointer">
+            Set &amp; Sync Member
+          </button>
+        </div>
+      </form>
+    `;
+
+    container.appendChild(card);
+
+    // Pre-fill owner field when selecting a member in Admin directory
+    const origSel = window.selectAdminMemberProfile;
+    if (typeof origSel === "function" && !origSel._retroHooked) {
+      const wrappedSel = function(uid) {
+        const res = origSel.apply(this, arguments);
+        const rInp = document.getElementById("adm-retro-owner-inp");
+        if (rInp && document.activeElement !== rInp) {
+          rInp.value = up(uid);
+        }
+        return res;
+      };
+      wrappedSel._retroHooked = true;
+      window.selectAdminMemberProfile = wrappedSel;
+    }
+  }
+
+  window.addEventListener("DOMContentLoaded", () => {
+    injectAdminOldMemberAssignCard();
+    const origRenderAdm = window.renderAdminTables;
+    if (typeof origRenderAdm === "function") {
+      window.renderAdminTables = function() {
+        const res = origRenderAdm.apply(this, arguments);
+        injectAdminOldMemberAssignCard();
+        return res;
+      };
+    }
+  });
 </script>
 
 </body>
