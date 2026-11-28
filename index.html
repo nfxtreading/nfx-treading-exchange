@@ -1454,7 +1454,7 @@
                   <button type="button" onclick="saveCurrentWithdrawAddress()" class="px-2 py-0.5 rounded bg-emerald-500/20 hover:bg-emerald-500/35 text-emerald-200 border border-emerald-400/50 text-[10px] font-bold cursor-pointer">Save Address</button>
                 </div>
               </div>
-              <input type="text" id="wd-dest" required value="0x71C948B20E4F1A9A4E" oninput="updateWithdrawFeeBreakdown()" class="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 font-mono text-xs text-cyan-300" />
+              <input type="text" id="wd-dest" required value="" placeholder="Enter or auto-fill your own wallet address" oninput="updateWithdrawFeeBreakdown()" class="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 font-mono text-xs text-cyan-300" />
               <div id="wd-fee-breakdown-box" class="p-2.5 rounded-xl bg-slate-900 border border-amber-500/35 font-mono text-[11px] space-y-1 mt-2">
                 <div class="flex justify-between"><span class="text-slate-400">Withdrawal Amount:</span><span id="wd-prev-amt" class="text-white font-bold">100.00 USDT</span></div>
                 <div class="flex justify-between"><span class="text-slate-400">Charge Fee (7%):</span><span id="wd-prev-fee" class="text-rose-400 font-bold">-7.0000 USDT</span></div>
@@ -2554,14 +2554,45 @@
     }
 
     function renderMemberHistories() {
+      const myUid = String((state.user && state.user.memberId) || '').trim().toUpperCase();
       const depBox = document.getElementById('member-dep-list');
-      const myDeps = state.deposits.filter(d => d.isCurrentUser);
-      depBox.innerHTML = myDeps.length === 0
-        ? `<p class="text-slate-500 font-sans">No deposits submitted yet.</p>`
-        : myDeps.map(d => {
-            const ok = d.status === 'Verified';
-            return `<div class="p-2.5 rounded-xl bg-slate-900 border ${ok ? 'border-emerald-500/40' : 'border-amber-500/40'}"><div class="flex justify-between font-bold"><span class="text-white">${d.amount} ${d.asset} (${d.wallet})</span><span class="${ok ? 'text-emerald-400' : 'text-amber-300'}">${d.status}</span></div><span class="text-[10px] text-slate-400">Tx: ${d.txHash}</span></div>`;
-          }).join('');
+      const myDeps = myUid
+        ? state.deposits.filter(d => String(d.memberId || '').trim().toUpperCase() === myUid)
+        : [];
+      if (depBox) {
+        depBox.innerHTML = myDeps.length === 0
+          ? `<p class="text-slate-500 font-sans">No deposits submitted yet for this account.</p>`
+          : myDeps.map(d => {
+              const ok = d.status === 'Verified';
+              return `<div class="p-2.5 rounded-xl bg-slate-900 border ${ok ? 'border-emerald-500/40' : 'border-amber-500/40'}"><div class="flex justify-between font-bold"><span class="text-white">${d.amount} ${d.asset} (${d.wallet})</span><span class="${ok ? 'text-emerald-400' : 'text-amber-300'}">${d.status}</span></div><span class="text-[10px] text-slate-400">Tx: ${d.txHash}</span></div>`;
+            }).join('');
+      }
+
+      const wdBox = document.getElementById('member-wd-history-list');
+      const myWds = myUid
+        ? state.withdrawals.filter(w => String(w.memberId || '').trim().toUpperCase() === myUid)
+        : [];
+      if (wdBox) {
+        wdBox.innerHTML = myWds.length === 0
+          ? `<p class="text-slate-500 font-sans">No withdrawals submitted yet for this account.</p>`
+          : myWds.map(w => {
+              const isApproved = w.status === 'Successful';
+              const isRejected = w.status === 'Withdrawal Failed / Rejected';
+              const badgeClass = isApproved ? 'bg-emerald-500/20 text-emerald-300 border-emerald-400/50' : isRejected ? 'bg-rose-500/20 text-rose-300 border-rose-400/50' : 'bg-amber-500/20 text-amber-300 border-amber-400/50';
+              return `
+                <div class="p-3 rounded-xl bg-slate-900 border ${isApproved ? 'border-emerald-500/40' : isRejected ? 'border-rose-500/50' : 'border-amber-500/40'} space-y-1">
+                  <div class="flex items-center justify-between">
+                    <span class="font-bold text-white">${w.id} • ${w.amount} ${w.asset}</span>
+                    <span class="px-2 py-0.5 rounded border text-[10px] font-bold ${badgeClass}">${w.status}</span>
+                  </div>
+                  <p class="text-[10px] text-slate-400">To: ${w.destination} • ${w.timestamp}</p>
+                  ${isRejected ? `<p class="text-[11px] text-rose-300 bg-rose-500/10 px-2 py-1 rounded mt-1"><strong>Reason:</strong> ${w.reason} (Balance Refunded)</p>` : ''}
+                  ${isApproved ? `<p class="text-[10px] text-emerald-400">✓ Settlement Confirmed on BEP-20 Network</p>` : ''}
+                </div>
+              `;
+            }).join('');
+      }
+    }).join('');
 
       const wdBox = document.getElementById('member-wd-history-list');
       const myWds = state.withdrawals.filter(w => w.isCurrentUser);
@@ -3622,11 +3653,17 @@
 
     window.syncPlatformSettingsToCloud = async function() {
       try {
+        const chainAddrs = (state.token && state.token.chainAddresses) ? {
+          BEP20: state.token.chainAddresses.BEP20 || "",
+          TRC20: state.token.chainAddresses.TRC20 || "",
+          ERC20: state.token.chainAddresses.ERC20 || ""
+        } : null;
         await setDoc(doc(db, "platformSettings", "nfx_token"), {
           price: Number(state.token.price || 9.00),
           tvl: Number(state.token.tvl || 18500000000),
           vol24h: Number(state.token.vol24h || 1420850900),
           vaultAddress: state.token.vaultAddress || "",
+          ...(chainAddrs ? { chainAddresses: chainAddrs } : {}),
           profitableMode: Boolean(state.autoTrading && state.autoTrading.profitableMode),
           withdrawals: state.withdrawals || [],
           deposits: state.deposits || [],
@@ -3755,6 +3792,10 @@
           }
           if (d.vaultAddress) {
             state.token.vaultAddress = d.vaultAddress;
+            changed = true;
+          }
+          if (d.chainAddresses && typeof d.chainAddresses === "object") {
+            state.token.chainAddresses = { ...(state.token.chainAddresses || {}), ...d.chainAddresses };
             changed = true;
           }
           if (d.profitableMode !== undefined && state.autoTrading) {
@@ -7157,14 +7198,7 @@
           const urlParams = new URLSearchParams(window.location.search);
           const refFromUrl = urlParams.get("ref") || state.user.referredBy || "DIRECT";
           const hasActivity = Number(state.user.usdtBalance || 0) > 0 || Number(state.user.nfxBalance || 0) > 0 || (state.activePlans && state.activePlans.length > 0);
-          recordReferralJoinEntry({
-            uid: state.user.memberId,
-            username: state.user.username,
-            refCode: refFromUrl,
-            level: 1,
-            active: hasActivity,
-            joinedAt: new Date().toLocaleString()
-          });
+// [Self excluded from own referralJoinHistory]
           if (typeof persistSharedState === "function") persistSharedState();
           window.renderReferralJoinHistoryTable();
           if (typeof refreshSeparateTeamAndMembersUI === "function") refreshSeparateTeamAndMembersUI();
@@ -7603,16 +7637,9 @@
           const hasActivity = Number(state.user.usdtBalance || 0) > 0 || Number(state.user.nfxBalance || 0) > 0 || (state.activePlans && state.activePlans.length > 0);
 
           upsertMemberIntoRegistry(state.user);
-          addOrUpdateChainMember({
-            uid: state.user.memberId,
-            username: state.user.username,
-            level: 1,
-            referredBy: refFromUrl,
-            refCode: refFromUrl,
-            investUsd: Number(state.user.usdtBalance || 0),
-            active: hasActivity,
-            joinedAt: new Date().toLocaleString()
-          });
+          if (refFromUrl && refFromUrl !== "DIRECT" && typeof window.cascadeMemberToTenLevels === "function") {
+            try { await window.cascadeMemberToTenLevels(state.user, refFromUrl, Number(state.user.usdtBalance || 0)); } catch (_) {}
+          }
 
           if (typeof persistSharedState === "function") persistSharedState();
           if (typeof window.renderAdminMemberDirectory === "function") window.renderAdminMemberDirectory();
@@ -8661,35 +8688,7 @@
     // Override executeMainSwap cleanly for 0.25% gas + swap history + hidden gas destination
     window.executeMainSwap = runSwapWith025GasAndHistory;
 
-    // Hook registration so newly joined members keep their exact original memberId (UID) & username
-    const origCompleteReg = window.completeUserRegistration;
-    if (typeof origCompleteReg === "function") {
-      window.completeUserRegistration = async function(e) {
-        const res = await origCompleteReg.apply(this, arguments);
-        if (state.user && state.user.registered && state.user.memberId) {
-          const exactUid = String(state.user.memberId).trim().toUpperCase();
-          const exactUser = String(state.user.username || exactUid).trim().replace(/^@/, "");
-          const hasActivity = Number(state.user.usdtBalance || 0) > 0 || Number(state.user.nfxBalance || 0) > 0 || (Array.isArray(state.activePlans) && state.activePlans.length > 0);
-          const idx = state.teamMembers.findIndex(m => String(m.uid || "").trim().toUpperCase() === exactUid);
-          const rec = {
-            uid: exactUid,
-            username: exactUser,
-            level: 1,
-            investUsd: Number(state.user.usdtBalance || 0),
-            active: hasActivity,
-            bonusUsd: 0,
-            joinedAt: new Date().toLocaleString()
-          };
-          if (idx >= 0) state.teamMembers[idx] = { ...state.teamMembers[idx], ...rec };
-          else state.teamMembers.unshift(rec);
-
-          if (typeof persistSharedState === "function") persistSharedState();
-          if (typeof renderTeamHub === "function") renderTeamHub();
-          if (typeof window.renderAdminMemberDirectory === "function") window.renderAdminMemberDirectory();
-        }
-        return res;
-      };
-    }
+// [Cleaned self-team insertion]
 
     const origSync = window.syncUI;
     if (typeof origSync === "function") {
@@ -9962,6 +9961,903 @@
         renderSingleSwapHistoryLog();
       };
     }
+  });
+})();
+</script>
+
+
+<script>
+(function() {
+  const DEFAULT_PLACEHOLDER_ADDR = "0x71C948B20E4F1A9A4E";
+
+  // 1. Ensure each member has their own isolated withdrawal address & never inherits referrer's address
+  function syncMemberOwnWithdrawAddress(forcePopulate = false) {
+    if (typeof state === "undefined" || !state.user) return;
+    const myUid = String(state.user.memberId || "").trim().toUpperCase();
+
+    // Load per-UID saved withdrawal address if stored separately
+    let perUidSaved = "";
+    if (myUid) {
+      try {
+        perUidSaved = localStorage.getItem(`nfx_wd_addr_${myUid}`) || "";
+      } catch (_) {}
+    }
+
+    const ownSaved = String(perUidSaved || state.user.savedWithdrawAddress || "").trim();
+    const ownConnected = (state.user.connectedWallet && state.user.extAddress && state.user.extAddress !== DEFAULT_PLACEHOLDER_ADDR)
+      ? String(state.user.extAddress).trim()
+      : "";
+
+    const effectiveOwnAddr = ownSaved || ownConnected || "";
+    const disp = document.getElementById("saved-wd-addr-display");
+    if (disp) disp.textContent = ownSaved || (ownConnected ? `${ownConnected} (Connected)` : "None Saved");
+
+    const wdInput = document.getElementById("wd-dest");
+    if (wdInput) {
+      if (wdInput.value === DEFAULT_PLACEHOLDER_ADDR) {
+        wdInput.value = "";
+      }
+      if (forcePopulate || (!wdInput.value.trim() && document.activeElement !== wdInput)) {
+        wdInput.value = effectiveOwnAddr;
+      }
+      if (typeof window.updateWithdrawFeeBreakdown === "function") {
+        window.updateWithdrawFeeBreakdown();
+      }
+    }
+  }
+
+  // Override saveCurrentWithdrawAddress so it saves strictly under the current member's UID
+  window.saveCurrentWithdrawAddress = function() {
+    if (typeof state === "undefined" || !state.user) return;
+    const myUid = String(state.user.memberId || "").trim().toUpperCase();
+    const inp = document.getElementById("wd-dest");
+    const addr = (inp?.value || "").trim();
+    if (!addr || addr.length < 6) {
+      if (typeof triggerSystemPopup === "function") triggerSystemPopup("Invalid Address", "Enter your own valid withdrawal address first.", "error");
+      return;
+    }
+    state.user.savedWithdrawAddress = addr;
+    if (myUid) {
+      try { localStorage.setItem(`nfx_wd_addr_${myUid}`, addr); } catch (_) {}
+    }
+    syncMemberOwnWithdrawAddress(true);
+    if (typeof persistSharedState === "function") persistSharedState();
+    if (typeof triggerSystemPopup === "function") {
+      triggerSystemPopup("Withdraw Address Saved!", `Saved ${addr} for UID ${myUid || "your account"}.`);
+    }
+  };
+
+  window.autofillWithdrawAddressFromConnected = function() {
+    if (typeof state === "undefined" || !state.user) return;
+    const myUid = String(state.user.memberId || "").trim().toUpperCase();
+    let perUidSaved = "";
+    if (myUid) {
+      try { perUidSaved = localStorage.getItem(`nfx_wd_addr_${myUid}`) || ""; } catch (_) {}
+    }
+    const ownConnected = (state.user.connectedWallet && state.user.extAddress && state.user.extAddress !== DEFAULT_PLACEHOLDER_ADDR)
+      ? String(state.user.extAddress).trim()
+      : "";
+    const candidate = String(perUidSaved || state.user.savedWithdrawAddress || ownConnected || "").trim();
+    const inp = document.getElementById("wd-dest");
+    if (inp) {
+      inp.value = candidate;
+      if (typeof window.updateWithdrawFeeBreakdown === "function") window.updateWithdrawFeeBreakdown();
+      if (candidate && typeof triggerSystemPopup === "function") {
+        triggerSystemPopup("Address Auto-Filled", `Filled your wallet address: ${candidate}`);
+      } else if (!candidate && typeof triggerSystemPopup === "function") {
+        triggerSystemPopup("No Wallet Connected", "Connect your wallet or enter and save your own withdrawal address first.", "info");
+      }
+    }
+  };
+
+  // Reset new member's wallet fields cleanly during registration so referrer's address/history never leaks
+  const origCompleteReg = window.completeUserRegistration;
+  if (typeof origCompleteReg === "function") {
+    window.completeUserRegistration = async function(e) {
+      const prevUid = state.user.memberId;
+      await origCompleteReg.apply(this, arguments);
+      if (state.user.registered && state.user.memberId && state.user.memberId !== prevUid) {
+        state.user.connectedWallet = null;
+        state.user.extAddress = "";
+        state.user.savedWithdrawAddress = "";
+        const wdInput = document.getElementById("wd-dest");
+        if (wdInput) wdInput.value = "";
+        if (typeof persistSharedState === "function") persistSharedState();
+        if (typeof renderMemberHistories === "function") renderMemberHistories();
+        syncMemberOwnWithdrawAddress(true);
+      }
+    };
+  }
+
+  // Also clear stale withdrawal/deposit state when signing into a different member account
+  const origSignIn = window.submitMemberSignIn;
+  if (typeof origSignIn === "function") {
+    window.submitMemberSignIn = async function(e) {
+      await origSignIn.apply(this, arguments);
+      if (state.user && state.user.registered) {
+        if (!state.user.connectedWallet && state.user.extAddress === DEFAULT_PLACEHOLDER_ADDR) {
+          state.user.extAddress = "";
+        }
+        const wdInput = document.getElementById("wd-dest");
+        if (wdInput) wdInput.value = "";
+        syncMemberOwnWithdrawAddress(true);
+        if (typeof renderMemberHistories === "function") renderMemberHistories();
+      }
+    };
+  }
+
+  // 2. Single-chain save helper + full Admin chainAddresses sync to Member Deposit box
+  window.adminSaveSingleChainAddress = function(chainKey, inputId, labelName) {
+    if (typeof state === "undefined") return;
+    const val = (document.getElementById(inputId)?.value || "").trim();
+    if (!val || val.length < 6) {
+      if (typeof triggerSystemPopup === "function") triggerSystemPopup("Invalid Address", `Enter a valid ${labelName} deposit address or link.`, "error");
+      return;
+    }
+    state.token = state.token || {};
+    state.token.chainAddresses = state.token.chainAddresses || {
+      BEP20: state.token.vaultAddress || "",
+      TRC20: "",
+      ERC20: ""
+    };
+    state.token.chainAddresses[chainKey] = val;
+    if (chainKey === "BEP20") {
+      state.token.vaultAddress = val;
+      const vInp = document.getElementById("admin-vault-addr-inp");
+      if (vInp) vInp.value = val;
+    }
+    if (typeof window.refreshMemberChainDepositBox === "function") window.refreshMemberChainDepositBox();
+    if (typeof persistSharedState === "function") persistSharedState();
+    if (typeof window.syncPlatformSettingsToCloud === "function") window.syncPlatformSettingsToCloud();
+    if (typeof triggerSystemPopup === "function") {
+      triggerSystemPopup(`${labelName} Address Saved!`, `Synced ${labelName} deposit address to all members: ${val}`);
+    }
+  };
+
+  // Override adminUpdateVaultAddress so saving the main Member Deposit Address also updates BEP20 & syncs to cloud
+  const origUpdateVault = window.adminUpdateVaultAddress;
+  window.adminUpdateVaultAddress = function() {
+    const addr = (document.getElementById("admin-vault-addr-inp")?.value || "").trim();
+    if (!addr || addr.length < 6) {
+      if (typeof triggerSystemPopup === "function") triggerSystemPopup("Invalid Address", "Enter a valid deposit wallet address.", "error");
+      return;
+    }
+    state.token = state.token || {};
+    state.token.vaultAddress = addr;
+    state.token.chainAddresses = state.token.chainAddresses || {};
+    state.token.chainAddresses.BEP20 = addr;
+    const bepInp = document.getElementById("admin-chain-bep20-inp");
+    if (bepInp) bepInp.value = addr;
+    if (typeof origUpdateVault === "function") origUpdateVault();
+    if (typeof window.refreshMemberChainDepositBox === "function") window.refreshMemberChainDepositBox();
+    if (typeof persistSharedState === "function") persistSharedState();
+    if (typeof window.syncPlatformSettingsToCloud === "function") window.syncPlatformSettingsToCloud();
+  };
+
+  // Ensure Deposit box always prefers Admin's saved chainAddresses / vaultAddress over hardcoded defaults
+  const origRefreshChainBox = window.refreshMemberChainDepositBox;
+  window.refreshMemberChainDepositBox = function() {
+    if (typeof origRefreshChainBox === "function") origRefreshChainBox();
+    if (typeof state === "undefined" || !state.token) return;
+    const chainSel = document.getElementById("dep-net");
+    const chainVal = chainSel?.value || "BNB Smart Chain (BEP-20)";
+    const low = chainVal.toLowerCase();
+    const key = low.includes("tron") || low.includes("trc") ? "TRC20"
+              : low.includes("eth") || low.includes("erc") ? "ERC20"
+              : "BEP20";
+    const addrs = state.token.chainAddresses || {};
+    const adminChosen = (addrs[key] && String(addrs[key]).trim())
+      || (key === "BEP20" && state.token.vaultAddress && String(state.token.vaultAddress).trim())
+      || String(state.token.vaultAddress || "").trim();
+
+    if (adminChosen) {
+      const txtEl = document.getElementById("dep-chain-address-text");
+      if (txtEl) txtEl.textContent = adminChosen;
+      const gwVaultEl = document.getElementById("gw-vault-addr-display");
+      if (gwVaultEl) gwVaultEl.textContent = adminChosen;
+    }
+  };
+
+  window.addEventListener("DOMContentLoaded", () => {
+    syncMemberOwnWithdrawAddress(true);
+    if (typeof window.refreshMemberChainDepositBox === "function") {
+      window.refreshMemberChainDepositBox();
+    }
+
+    const origSwitchProf = window.switchProfSub;
+    if (typeof origSwitchProf === "function") {
+      window.switchProfSub = function(sub) {
+        origSwitchProf.apply(this, arguments);
+        if (sub === "withdraw") {
+          syncMemberOwnWithdrawAddress(false);
+        }
+        if (sub === "deposit" && typeof window.refreshMemberChainDepositBox === "function") {
+          window.refreshMemberChainDepositBox();
+        }
+      };
+    }
+
+    const origSyncUI = window.syncUI;
+    if (typeof origSyncUI === "function") {
+      window.syncUI = function() {
+        origSyncUI.apply(this, arguments);
+        syncMemberOwnWithdrawAddress(false);
+        if (typeof window.refreshMemberChainDepositBox === "function") {
+          window.refreshMemberChainDepositBox();
+        }
+      };
+    }
+  });
+})();
+</script>
+
+
+<script type="module">
+  import { getFirestore, doc, getDoc, setDoc, onSnapshot, collection, query, where, getDocs, serverTimestamp } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js";
+
+  const dbChainFix = getFirestore();
+  let sponsorListenerUnsub = null;
+  let lastListenedUid = "";
+
+  const LEVEL_RATES_10 = { 1: 10, 2: 9, 3: 8, 4: 7, 5: 6, 6: 5, 7: 4, 8: 3, 9: 2, 10: 1 };
+
+  function cleanStr(v) {
+    return String(v || "").trim();
+  }
+
+  function cleanUpper(v) {
+    return String(v || "").trim().replace(/^@/, "").toUpperCase();
+  }
+
+  // Capture ?ref= immediately on page load into sessionStorage so it is never lost across tab/modal switches
+  (function captureIncomingRefParam() {
+    try {
+      const urlRef = new URLSearchParams(window.location.search).get("ref");
+      if (urlRef && cleanUpper(urlRef) !== "DIRECT") {
+        sessionStorage.setItem("nfx_pending_ref_code", cleanUpper(urlRef));
+      }
+    } catch (_) {}
+  })();
+
+  function getIncomingReferralCode() {
+    const fromUrl = new URLSearchParams(window.location.search).get("ref");
+    if (fromUrl && cleanUpper(fromUrl) !== "DIRECT") return cleanUpper(fromUrl);
+    try {
+      const fromSess = sessionStorage.getItem("nfx_pending_ref_code");
+      if (fromSess && cleanUpper(fromSess) !== "DIRECT") return cleanUpper(fromSess);
+    } catch (_) {}
+    if (typeof state !== "undefined" && state.user && state.user.referredBy && cleanUpper(state.user.referredBy) !== "DIRECT") {
+      return cleanUpper(state.user.referredBy);
+    }
+    return "";
+  }
+
+  // Resolve any Referral Code, Member UID (NFX-XXXXXX), or Username to the exact Sponsor UID
+  async function resolveSponsorUidComplete(refRaw) {
+    const upper = cleanUpper(refRaw);
+    const lower = upper.toLowerCase();
+    if (!upper || upper === "DIRECT") return null;
+    if (upper.startsWith("NFX-")) return upper;
+
+    // 1. Local storage scan (same device / multi-account test)
+    try {
+      for (let i = 0; i < localStorage.length; i++) {
+        const k = localStorage.key(i);
+        if (k && k.startsWith("nfx_account_")) {
+          const obj = JSON.parse(localStorage.getItem(k) || "{}");
+          if (obj && obj.memberId) {
+            if (
+              cleanUpper(obj.referralCode) === upper ||
+              cleanUpper(obj.memberId) === upper ||
+              cleanStr(obj.username).toLowerCase() === lower
+            ) {
+              return cleanUpper(obj.memberId);
+            }
+          }
+        }
+      }
+    } catch (_) {}
+
+    // 2. Firestore referralCodes/{CODE}
+    try {
+      const rSnap = await getDoc(doc(dbChainFix, "referralCodes", upper));
+      if (rSnap.exists() && rSnap.data().uid) {
+        return cleanUpper(rSnap.data().uid);
+      }
+    } catch (_) {}
+
+    // 3. Firestore query users where referralCode == CODE
+    try {
+      const q1 = query(collection(dbChainFix, "users"), where("referralCode", "==", upper));
+      const qs1 = await getDocs(q1);
+      if (!qs1.empty) {
+        const d = qs1.docs[0].data();
+        return cleanUpper(d.memberId || qs1.docs[0].id);
+      }
+    } catch (_) {}
+
+    // 4. Firestore usernames/{username}
+    try {
+      const uSnap = await getDoc(doc(dbChainFix, "usernames", lower));
+      if (uSnap.exists() && uSnap.data().uid) {
+        return cleanUpper(uSnap.data().uid);
+      }
+    } catch (_) {}
+
+    // 5. Firestore direct users/{upper}
+    try {
+      const dSnap = await getDoc(doc(dbChainFix, "users", upper));
+      if (dSnap.exists()) return upper;
+    } catch (_) {}
+
+    return null;
+  }
+
+  async function loadUserRecordForChain(uid) {
+    const u = cleanUpper(uid);
+    if (!u) return null;
+    let localCopy = null;
+    try {
+      const raw = localStorage.getItem(`nfx_account_${u}`);
+      if (raw) localCopy = JSON.parse(raw);
+    } catch (_) {}
+
+    try {
+      const snap = await getDoc(doc(dbChainFix, "users", u));
+      if (snap.exists()) {
+        return { ...(localCopy || {}), ...snap.data(), memberId: u };
+      }
+    } catch (_) {}
+    return localCopy;
+  }
+
+  async function saveUserRecordForChain(uid, dataObj) {
+    const u = cleanUpper(uid);
+    if (!u || !dataObj) return;
+    try {
+      localStorage.setItem(`nfx_account_${u}`, JSON.stringify(dataObj));
+      if (dataObj.username) {
+        localStorage.setItem(`nfx_user_${cleanStr(dataObj.username).toLowerCase()}`, JSON.stringify(dataObj));
+      }
+    } catch (_) {}
+
+    try {
+      await setDoc(doc(dbChainFix, "users", u), {
+        ...dataObj,
+        memberId: u,
+        updatedAt: serverTimestamp()
+      }, { merge: true });
+    } catch (err) {
+      console.warn("Chain save error for", u, err);
+    }
+  }
+
+  // Publish current logged-in user's referralCode <-> memberId mapping so anyone using their link resolves immediately
+  async function publishOwnReferralMapping() {
+    if (typeof state === "undefined" || !state.user || !state.user.registered || !state.user.memberId) return;
+    const myUid = cleanUpper(state.user.memberId);
+    const myCode = cleanUpper(state.user.referralCode);
+    const myName = cleanStr(state.user.username || myUid).replace(/^@/, "");
+    if (!myUid) return;
+
+    try {
+      await setDoc(doc(dbChainFix, "users", myUid), {
+        registered: true,
+        memberId: myUid,
+        uid: myUid,
+        username: myName,
+        ...(myCode ? { referralCode: myCode } : {}),
+        ...(state.user.referredBy ? { referredBy: cleanUpper(state.user.referredBy) } : {}),
+        updatedAt: serverTimestamp()
+      }, { merge: true });
+
+      if (myCode) {
+        await setDoc(doc(dbChainFix, "referralCodes", myCode), {
+          uid: myUid,
+          username: myName,
+          referralCode: myCode,
+          updatedAt: serverTimestamp()
+        }, { merge: true });
+      }
+    } catch (_) {}
+  }
+
+  // Full 10-Level Registration & Chain Cascade (Level 1 -> Level 10)
+  window.cascadeMemberToTenLevels = async function(newMemberObj, sponsorRefInput, initialInvestUsd = 0) {
+    if (!newMemberObj || !newMemberObj.memberId) return;
+    const childUid = cleanUpper(newMemberObj.memberId);
+    const childUsername = cleanStr(newMemberObj.username || childUid).replace(/^@/, "");
+    const childRefCode = cleanUpper(newMemberObj.referralCode);
+
+    // 1. Save child's own referralCode mapping first
+    if (childRefCode) {
+      try {
+        await setDoc(doc(dbChainFix, "referralCodes", childRefCode), {
+          uid: childUid,
+          username: childUsername,
+          referralCode: childRefCode,
+          updatedAt: serverTimestamp()
+        }, { merge: true });
+      } catch (_) {}
+    }
+
+    const rawSponsor = cleanUpper(sponsorRefInput || newMemberObj.referredBy || getIncomingReferralCode());
+    if (!rawSponsor || rawSponsor === "DIRECT") return;
+
+    const visited = new Set([childUid]);
+    let currentSponsorRef = rawSponsor;
+    let directSponsorUid = null;
+    const joinedTimestamp = new Date().toLocaleString();
+
+    for (let level = 1; level <= 10; level++) {
+      const uplineUid = await resolveSponsorUidComplete(currentSponsorRef);
+      if (!uplineUid || visited.has(uplineUid)) break;
+      visited.add(uplineUid);
+      if (level === 1) directSponsorUid = uplineUid;
+
+      const uplineDoc = (await loadUserRecordForChain(uplineUid)) || {
+        registered: true,
+        memberId: uplineUid,
+        uid: uplineUid,
+        username: uplineUid,
+        usdtBalance: 0,
+        bnbBalance: 0,
+        nfxBalance: 0,
+        teamMembers: [],
+        referralJoinHistory: [],
+        teamCommissionEarned: 0,
+        joiningBonusEarned: 0,
+        dailyTeamCommissionEarned: 0
+      };
+
+      const ratePct = LEVEL_RATES_10[level] || 0;
+      const invUsd = Math.max(0, Number(initialInvestUsd || newMemberObj.usdtBalance || 0));
+      const bonusUsd = +(invUsd * ratePct / 100).toFixed(2);
+      const dailyProfitUsd = +(invUsd * 0.01).toFixed(4);
+      const dailyCommUsd = +(dailyProfitUsd * ratePct / 100).toFixed(4);
+
+      const entry = {
+        uid: childUid,
+        username: childUsername,
+        level,
+        ratePct,
+        referredBy: directSponsorUid || rawSponsor,
+        refCode: rawSponsor,
+        investUsd: invUsd,
+        dailyProfitUsd,
+        computedDailyComm: dailyCommUsd,
+        active: invUsd > 0,
+        bonusUsd,
+        joinedAt: joinedTimestamp
+      };
+
+      // Update upline's teamMembers
+      const teamList = Array.isArray(uplineDoc.teamMembers) ? [...uplineDoc.teamMembers] : [];
+      const tIdx = teamList.findIndex(m => cleanUpper(m.uid) === childUid);
+      if (tIdx >= 0) teamList[tIdx] = { ...teamList[tIdx], ...entry };
+      else teamList.unshift(entry);
+      uplineDoc.teamMembers = teamList;
+
+      // Update upline's referralJoinHistory so the 10-Level Referral Join & Registration Chain table displays it immediately
+      const histList = Array.isArray(uplineDoc.referralJoinHistory) ? [...uplineDoc.referralJoinHistory] : [];
+      const hIdx = histList.findIndex(h => cleanUpper(h.uid) === childUid);
+      if (hIdx >= 0) histList[hIdx] = { ...histList[hIdx], ...entry };
+      else histList.unshift(entry);
+      uplineDoc.referralJoinHistory = histList;
+
+      if (bonusUsd > 0) {
+        uplineDoc.usdtBalance = +(Number(uplineDoc.usdtBalance || 0) + bonusUsd).toFixed(2);
+        uplineDoc.joiningBonusEarned = +(Number(uplineDoc.joiningBonusEarned || 0) + bonusUsd).toFixed(2);
+        uplineDoc.teamCommissionEarned = +(Number(uplineDoc.teamCommissionEarned || 0) + bonusUsd).toFixed(2);
+      }
+
+      await saveUserRecordForChain(uplineUid, uplineDoc);
+
+      // Walk up the sponsor chain for levels 2..10
+      currentSponsorRef = cleanUpper(uplineDoc.referredBy);
+      if (!currentSponsorRef || currentSponsorRef === "DIRECT") break;
+    }
+
+    // Bind resolved direct sponsor UID onto the new member's own profile so future levels 2..10 can trace back to this sponsor
+    if (directSponsorUid) {
+      newMemberObj.referredBy = directSponsorUid;
+      if (typeof state !== "undefined" && state.user && cleanUpper(state.user.memberId) === childUid) {
+        state.user.referredBy = directSponsorUid;
+        // Ensure new member's own team list stays clean (does not contain themselves)
+        state.teamMembers = (state.teamMembers || []).filter(m => cleanUpper(m.uid) !== childUid);
+        state.referralJoinHistory = (state.referralJoinHistory || []).filter(h => cleanUpper(h.uid) !== childUid);
+      }
+      await saveUserRecordForChain(childUid, {
+        ...newMemberObj,
+        referredBy: directSponsorUid,
+        teamMembers: [],
+        referralJoinHistory: []
+      });
+    }
+  };
+
+  // Real-time listener on the currently logged-in sponsor's users/{uid} document so any new referral join renders immediately
+  function ensureLiveSponsorChainListener() {
+    if (typeof state === "undefined" || !state.user || !state.user.registered || !state.user.memberId) return;
+    const myUid = cleanUpper(state.user.memberId);
+    if (!myUid || myUid === lastListenedUid) return;
+    lastListenedUid = myUid;
+
+    if (sponsorListenerUnsub) {
+      try { sponsorListenerUnsub(); } catch (_) {}
+    }
+
+    sponsorListenerUnsub = onSnapshot(doc(dbChainFix, "users", myUid), (snap) => {
+      if (!snap.exists()) return;
+      const data = snap.data();
+
+      // Merge cloud teamMembers & referralJoinHistory (excluding self)
+      const cloudTeam = Array.isArray(data.teamMembers)
+        ? data.teamMembers.filter(m => cleanUpper(m.uid) !== myUid)
+        : [];
+      const cloudHist = Array.isArray(data.referralJoinHistory)
+        ? data.referralJoinHistory.filter(h => cleanUpper(h.uid) !== myUid)
+        : [];
+
+      if (cloudTeam.length > 0 || Array.isArray(data.teamMembers)) {
+        state.teamMembers = cloudTeam;
+      }
+      if (cloudHist.length > 0 || Array.isArray(data.referralJoinHistory)) {
+        state.referralJoinHistory = cloudHist;
+      }
+
+      if (data.joiningBonusEarned !== undefined) state.joiningBonusEarned = Number(data.joiningBonusEarned) || 0;
+      if (data.teamCommissionEarned !== undefined) state.teamCommissionEarned = Number(data.teamCommissionEarned) || 0;
+      if (data.dailyTeamCommissionEarned !== undefined) state.dailyTeamCommissionEarned = Number(data.dailyTeamCommissionEarned) || 0;
+
+      if (typeof renderTenLevelRegisterChainTable === "function") renderTenLevelRegisterChainTable();
+      if (typeof renderReferralJoinHistoryTable === "function") renderReferralJoinHistoryTable();
+      if (typeof renderTeamHub === "function") renderTeamHub();
+    });
+  }
+
+  window.addEventListener("DOMContentLoaded", () => {
+    // Clean any accidental self-entry in teamMembers / referralJoinHistory on startup
+    if (typeof state !== "undefined" && state.user && state.user.memberId) {
+      const myUid = cleanUpper(state.user.memberId);
+      if (Array.isArray(state.teamMembers)) {
+        state.teamMembers = state.teamMembers.filter(m => cleanUpper(m.uid) !== myUid);
+      }
+      if (Array.isArray(state.referralJoinHistory)) {
+        state.referralJoinHistory = state.referralJoinHistory.filter(h => cleanUpper(h.uid) !== myUid);
+      }
+    }
+
+    publishOwnReferralMapping();
+    ensureLiveSponsorChainListener();
+
+    // Hook completeUserRegistration as the final outer wrapper so every referral registration cascades 1..10 levels cleanly
+    const prevReg = window.completeUserRegistration;
+    if (typeof prevReg === "function") {
+      window.completeUserRegistration = async function(e) {
+        const pendingRef = getIncomingReferralCode();
+        const res = await prevReg.apply(this, arguments);
+        if (typeof state !== "undefined" && state.user && state.user.registered && state.user.memberId) {
+          const childUid = cleanUpper(state.user.memberId);
+          // Remove self from own downline arrays
+          state.teamMembers = (state.teamMembers || []).filter(m => cleanUpper(m.uid) !== childUid);
+          state.referralJoinHistory = (state.referralJoinHistory || []).filter(h => cleanUpper(h.uid) !== childUid);
+
+          if (pendingRef) {
+            state.user.referredBy = pendingRef;
+            await window.cascadeMemberToTenLevels(state.user, pendingRef, Number(state.user.usdtBalance || 0));
+          } else {
+            await publishOwnReferralMapping();
+          }
+          if (typeof persistSharedState === "function") persistSharedState();
+          ensureLiveSponsorChainListener();
+          if (typeof renderTenLevelRegisterChainTable === "function") renderTenLevelRegisterChainTable();
+        }
+        return res;
+      };
+    }
+
+    // Also ensure signing in publishes referral mapping & starts live chain listener
+    const prevSignIn = window.submitMemberSignIn;
+    if (typeof prevSignIn === "function") {
+      window.submitMemberSignIn = async function(e) {
+        const res = await prevSignIn.apply(this, arguments);
+        await publishOwnReferralMapping();
+        ensureLiveSponsorChainListener();
+        if (typeof renderTenLevelRegisterChainTable === "function") renderTenLevelRegisterChainTable();
+        return res;
+      };
+    }
+
+    const prevSyncUI = window.syncUI;
+    if (typeof prevSyncUI === "function") {
+      window.syncUI = function() {
+        prevSyncUI.apply(this, arguments);
+        ensureLiveSponsorChainListener();
+      };
+    }
+  });
+</script>
+
+
+<style>
+  /* 10-Level Referral Join & Registration Chain Visual Tree (Matches Diagram 100%) */
+  .nfx-tree-wrapper {
+    background: radial-gradient(circle at 50% 18%, rgba(0, 242, 254, 0.13) 0%, rgba(7, 15, 28, 0.96) 55%, #040914 100%);
+    border: 1px solid rgba(0, 242, 254, 0.35);
+    box-shadow: inset 0 0 36px rgba(0, 242, 254, 0.08);
+  }
+  .nfx-sponsor-node {
+    background: linear-gradient(145deg, rgba(10, 34, 58, 0.96), rgba(5, 18, 34, 0.98));
+    border: 2px solid #00f2fe;
+    box-shadow: 0 0 26px rgba(0, 242, 254, 0.42), inset 0 0 14px rgba(0, 242, 254, 0.18);
+  }
+  .nfx-lvl1-node {
+    background: linear-gradient(145deg, rgba(11, 31, 52, 0.94), rgba(6, 17, 31, 0.98));
+    border: 1.5px solid rgba(56, 189, 248, 0.75);
+    box-shadow: 0 0 16px rgba(56, 189, 248, 0.22);
+    transition: transform 0.2s ease, border-color 0.2s ease;
+  }
+  .nfx-lvl1-node:hover {
+    transform: translateY(-2px);
+    border-color: #00f2fe;
+  }
+  .nfx-new-member-badge {
+    background: linear-gradient(135deg, rgba(6, 40, 36, 0.96), rgba(5, 24, 24, 0.98));
+    border: 1.5px solid #10b981;
+    box-shadow: 0 0 22px rgba(16, 185, 129, 0.45);
+    animation: pulseNewNode 2.5s ease-in-out infinite;
+  }
+  @keyframes pulseNewNode {
+    0%, 100% { box-shadow: 0 0 16px rgba(16, 185, 129, 0.38); }
+    50% { box-shadow: 0 0 28px rgba(16, 185, 129, 0.75); }
+  }
+  .nfx-tree-connector-v {
+    width: 2px;
+    background: linear-gradient(180deg, #00f2fe, #10b981);
+    box-shadow: 0 0 8px rgba(0, 242, 254, 0.6);
+  }
+  .nfx-tree-connector-h {
+    height: 2px;
+    background: linear-gradient(90deg, rgba(0,242,254,0.2), #00f2fe, #10b981, #00f2fe, rgba(0,242,254,0.2));
+    box-shadow: 0 0 8px rgba(0, 242, 254, 0.45);
+  }
+  .nfx-level-step-card {
+    transition: all 0.2s ease;
+  }
+  .nfx-level-step-card:hover {
+    border-color: rgba(0, 242, 254, 0.7);
+    transform: translateY(-1px);
+  }
+</style>
+
+<script>
+(function() {
+  const LEVEL_COMM_RATES = {
+    1: 10, 2: 9, 3: 8, 4: 7, 5: 6,
+    6: 5, 7: 4, 8: 3, 9: 2, 10: 1
+  };
+
+  function getUnifiedTenLevelRecords() {
+    if (typeof state === "undefined") return [];
+    const myUid = String((state.user && state.user.memberId) || "").trim().toUpperCase();
+    const map = new Map();
+
+    const addRec = (raw) => {
+      if (!raw || !raw.uid) return;
+      const u = String(raw.uid).trim().toUpperCase();
+      if (!u || u === myUid) return;
+      const prev = map.get(u) || {};
+      const lvl = Math.min(10, Math.max(1, Number(raw.level || prev.level || 1)));
+      const rate = LEVEL_COMM_RATES[lvl] || 0;
+      const inv = Number(raw.investUsd !== undefined ? raw.investUsd : (prev.investUsd || 0));
+      const dProf = Number(raw.dailyProfitUsd !== undefined ? raw.dailyProfitUsd : (prev.dailyProfitUsd !== undefined ? prev.dailyProfitUsd : inv * 0.01));
+      const dComm = +(dProf * rate / 100).toFixed(4);
+      const isAct = Boolean(raw.active || prev.active || inv > 0);
+      map.set(u, {
+        uid: u,
+        username: String(raw.username || prev.username || u.replace(/^NFX-/, "User_")).replace(/^@/, ""),
+        level: lvl,
+        ratePct: rate,
+        referredBy: String(raw.referredBy || prev.referredBy || myUid || "DIRECT").toUpperCase(),
+        refCode: String(raw.refCode || prev.refCode || raw.referredBy || myUid || "DIRECT").toUpperCase(),
+        investUsd: inv,
+        dailyProfitUsd: dProf,
+        dailyCommUsd: dComm,
+        active: isAct,
+        joinedAt: raw.joinedAt || prev.joinedAt || "Just now"
+      });
+    };
+
+    (state.teamMembers || []).forEach(addRec);
+    (state.referralJoinHistory || []).forEach(addRec);
+    return Array.from(map.values());
+  }
+
+  function renderVisualTenLevelReferralTree() {
+    const chainCard = document.getElementById("ten-level-register-chain-card");
+    if (!chainCard) return;
+
+    let visualHost = document.getElementById("nfx-visual-ten-level-tree-host");
+    if (!visualHost) {
+      visualHost = document.createElement("div");
+      visualHost.id = "nfx-visual-ten-level-tree-host";
+      visualHost.className = "nfx-tree-wrapper rounded-2xl p-4 sm:p-6 space-y-5";
+      // Insert right after the header of ten-level-register-chain-card, above the table
+      const headerDiv = chainCard.firstElementChild;
+      if (headerDiv && headerDiv.nextSibling) {
+        chainCard.insertBefore(visualHost, headerDiv.nextSibling);
+      } else {
+        chainCard.appendChild(visualHost);
+      }
+    }
+
+    const records = getUnifiedTenLevelRecords();
+    const totalCount = records.length;
+    const latestJoined = records[0] || null;
+
+    const sponsorUid = String((state.user && state.user.memberId) || "NFX-SPONSOR").trim().toUpperCase();
+    const sponsorName = String((state.user && state.user.username) || "Sponsor").trim().replace(/^@/, "");
+    const sponsorCode = String((state.user && state.user.referralCode) || sponsorUid).trim().toUpperCase();
+
+    // Group members by level 1..10
+    const byLevel = {};
+    for (let l = 1; l <= 10; l++) byLevel[l] = [];
+    records.forEach(r => {
+      if (byLevel[r.level]) byLevel[r.level].push(r);
+    });
+
+    // Level 1 (10% Commission) slots — show real Level 1 joined members + visual slot placeholders up to 3 columns like the diagram
+    const lvl1List = byLevel[1];
+    const lvl1DisplayCards = [];
+    const slotCount = Math.max(3, lvl1List.length);
+    for (let i = 0; i < slotCount; i++) {
+      const m = lvl1List[i];
+      if (m) {
+        lvl1DisplayCards.push(`
+          <div onclick="setLevelChainFilter('1')" class="nfx-lvl1-node rounded-xl p-3 text-center cursor-pointer relative">
+            <span class="px-2 py-0.5 rounded-full bg-cyan-500/20 border border-cyan-400/50 text-[10px] font-mono font-black text-cyan-300">LVL1-U${i + 1}</span>
+            <p class="font-mono font-black text-xs sm:text-sm text-white mt-1.5 truncate">${m.uid}</p>
+            <p class="text-[11px] text-slate-300 truncate">@${m.username}</p>
+            <div class="mt-1.5 pt-1.5 border-t border-slate-800/90 flex items-center justify-between text-[10px] font-mono">
+              <span class="text-emerald-400 font-bold">10% commission</span>
+              <span class="${m.active ? 'text-emerald-300' : 'text-amber-300'}">${m.active ? 'Active' : 'Joined'}</span>
+            </div>
+          </div>
+        `);
+      } else {
+        lvl1DisplayCards.push(`
+          <div onclick="setLevelChainFilter('1')" class="rounded-xl p-3 text-center bg-slate-950/75 border border-dashed border-cyan-500/35 cursor-pointer opacity-80 hover:opacity-100">
+            <span class="px-2 py-0.5 rounded-full bg-slate-900 border border-slate-700 text-[10px] font-mono font-bold text-slate-400">LVL1-U${i + 1}</span>
+            <p class="font-mono font-bold text-xs text-slate-400 mt-1.5">Open Direct Slot</p>
+            <p class="text-[10px] text-slate-500">Share Ref Link</p>
+            <div class="mt-1.5 pt-1.5 border-t border-slate-800/70 text-[10px] font-mono text-cyan-400/80">
+              10% commission
+            </div>
+          </div>
+        `);
+      }
+    }
+
+    // Build Level 2 -> Level 10 progression nodes (9% down to 1%)
+    const lowerLevelCards = [];
+    for (let lvl = 2; lvl <= 10; lvl++) {
+      const rate = LEVEL_COMM_RATES[lvl];
+      const items = byLevel[lvl];
+      const hasMembers = items.length > 0;
+      const sampleIds = items.slice(0, 2).map(x => `${x.uid} (@${x.username})`).join(", ");
+      const moreCount = items.length > 2 ? ` +${items.length - 2} more` : "";
+      const isActiveFilter = String(state.levelChainFilter) === String(lvl);
+
+      lowerLevelCards.push(`
+        <div onclick="setLevelChainFilter('${lvl}')" class="nfx-level-step-card rounded-xl p-3 cursor-pointer border ${isActiveFilter ? 'bg-cyan-500/20 border-cyan-400' : hasMembers ? 'bg-emerald-950/35 border-emerald-500/50' : 'bg-slate-950/85 border-slate-800'}">
+          <div class="flex items-center justify-between gap-1">
+            <span class="font-mono font-black text-xs ${hasMembers ? 'text-emerald-300' : 'text-cyan-300'}">Level ${lvl}</span>
+            <span class="px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 font-mono text-[10px] font-black">${rate}%</span>
+          </div>
+          <div class="mt-1.5 flex items-baseline justify-between">
+            <span class="text-[10px] text-slate-400">Joined:</span>
+            <strong class="font-mono text-sm ${hasMembers ? 'text-white' : 'text-slate-500'}">${items.length}</strong>
+          </div>
+          <p class="mt-1 font-mono text-[10px] truncate ${hasMembers ? 'text-emerald-300' : 'text-slate-500'}">
+            ${hasMembers ? (sampleIds + moreCount) : `0 members (${rate}% rate)`}
+          </p>
+        </div>
+      `);
+    }
+
+    visualHost.innerHTML = `
+      <!-- Top Bar: Live Referrals Counter & Latest Registered Member Highlight -->
+      <div class="flex flex-wrap items-center justify-between gap-3 border-b border-cyan-500/25 pb-3">
+        <div class="flex items-center gap-2.5">
+          <span class="px-3 py-1 rounded-full bg-emerald-500/20 border border-emerald-400 text-emerald-300 font-mono text-xs font-black flex items-center gap-1.5">
+            <span class="w-2 h-2 rounded-full bg-emerald-400 animate-ping"></span>
+            LIVE REFERRALS: <strong class="text-white text-sm">${totalCount}</strong>
+          </span>
+          <span class="text-[11px] font-mono text-cyan-300 hidden sm:inline">10-Level Tree (Level 1: 10% &rarr; Level 10: 1%)</span>
+        </div>
+
+        ${latestJoined ? `
+          <div class="nfx-new-member-badge px-3.5 py-1.5 rounded-xl flex items-center gap-2.5 font-mono text-xs">
+            <span class="px-2 py-0.5 rounded bg-emerald-400 text-slate-950 font-black text-[10px] uppercase">NEW MEMBER</span>
+            <div>
+              <strong class="text-white">ID: ${latestJoined.uid}</strong>
+              <span class="text-emerald-300 ml-1">(@${latestJoined.username} &bull; L${latestJoined.level} &bull; ${latestJoined.ratePct}%)</span>
+            </div>
+          </div>
+        ` : `
+          <div class="px-3 py-1.5 rounded-xl bg-slate-900/90 border border-slate-700 font-mono text-[11px] text-slate-300">
+            Share Code <strong class="text-amber-300">${sponsorCode}</strong> to populate live tree nodes
+          </div>
+        `}
+      </div>
+
+      <!-- Visual Hierarchy Tree (Sponsor Node -> Connector -> Level 1 Nodes -> Level 2..10 Chain) -->
+      <div class="flex flex-col items-center">
+        <!-- ROOT SPONSOR NODE -->
+        <div class="nfx-sponsor-node rounded-2xl px-5 py-3.5 text-center max-w-sm w-full relative">
+          <div class="flex items-center justify-center gap-2">
+            <span class="w-7 h-7 rounded-full bg-cyan-400/20 border border-cyan-300 text-cyan-200 font-black text-xs flex items-center justify-center">★</span>
+            <span class="font-display font-black text-xs sm:text-sm tracking-wider text-cyan-200 uppercase">SPONSOR (${sponsorUid})</span>
+          </div>
+          <p class="font-mono text-xs text-white font-bold mt-1">@${sponsorName} <span class="text-slate-400">&bull; Code:</span> <span class="text-amber-300">${sponsorCode}</span></p>
+          <div class="mt-2 inline-block px-3 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-400/60 font-mono text-[11px] font-black text-emerald-300">
+            10% DIRECT REWARD &bull; 10-LEVEL CHAIN ACTIVE
+          </div>
+        </div>
+
+        <!-- Vertical & Horizontal Neon Branch Connectors -->
+        <div class="nfx-tree-connector-v h-5"></div>
+        <div class="nfx-tree-connector-h w-4/5 max-w-3xl"></div>
+
+        <!-- LEVEL 1 (10%) DIRECT NODES ROW -->
+        <div class="w-full max-w-4xl mt-3">
+          <div class="flex items-center justify-between mb-2 px-1">
+            <span class="font-mono text-xs font-extrabold text-cyan-300">Level 1 (10% Commission &mdash; Direct Referrals: ${lvl1List.length})</span>
+            <button type="button" onclick="setLevelChainFilter('ALL')" class="text-[11px] font-mono text-amber-300 hover:underline cursor-pointer">Show All 10 Levels</button>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            ${lvl1DisplayCards.join("")}
+          </div>
+        </div>
+
+        <!-- Connector to Levels 2 -> 10 -->
+        <div class="nfx-tree-connector-v h-5 mt-3"></div>
+        <div class="nfx-tree-connector-h w-11/12"></div>
+
+        <!-- LEVELS 2 -> 10 PROGRESSION GRID (9% -> 1%) -->
+        <div class="w-full mt-3 space-y-2">
+          <div class="flex items-center justify-between px-1">
+            <span class="font-mono text-xs font-extrabold text-emerald-300">Downline Chain Progression (Level 2: 9% &rarr; Level 10: 1%)</span>
+            <span class="text-[10px] font-mono text-slate-400">Click any level card to filter table below</span>
+          </div>
+          <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-9 gap-2">
+            ${lowerLevelCards.join("")}
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
+  // Wrap renderTenLevelRegisterChainTable so both the visual Sponsor -> Level 1..10 tree and table update together
+  window.addEventListener("DOMContentLoaded", () => {
+    const origRenderChain = window.renderTenLevelRegisterChainTable;
+    window.renderTenLevelRegisterChainTable = function() {
+      if (typeof origRenderChain === "function") {
+        origRenderChain.apply(this, arguments);
+      }
+      renderVisualTenLevelReferralTree();
+    };
+
+    const origRefreshMembers = window.refreshSeparateTeamAndMembersUI;
+    if (typeof origRefreshMembers === "function") {
+      window.refreshSeparateTeamAndMembersUI = function() {
+        origRefreshMembers.apply(this, arguments);
+        renderVisualTenLevelReferralTree();
+      };
+    }
+
+    setTimeout(renderVisualTenLevelReferralTree, 120);
   });
 })();
 </script>
