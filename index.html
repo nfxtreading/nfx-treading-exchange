@@ -11206,5 +11206,662 @@
   });
 </script>
 
+<script>
+(function() {
+  function normUid(v) {
+    return String(v || "").trim().replace(/^@/, "").toUpperCase();
+  }
+
+  function normName(v) {
+    return String(v || "").trim().replace(/^@/, "").toLowerCase();
+  }
+
+  function getMemberRecordByIdOrName(query) {
+    const q = String(query || "").trim();
+    if (!q) return null;
+    const qU = normUid(q);
+    const qL = normName(q);
+
+    if (typeof state !== "undefined" && state.user) {
+      if (normUid(state.user.memberId) === qU || normName(state.user.username) === qL) {
+        return { ...state.user };
+      }
+    }
+
+    try {
+      const direct = localStorage.getItem(`nfx_account_${qU}`);
+      if (direct) return JSON.parse(direct);
+    } catch (_) {}
+
+    try {
+      for (let i = 0; i < localStorage.length; i++) {
+        const k = localStorage.key(i);
+        if (k && (k.startsWith("nfx_account_") || k.startsWith("nfx_user_"))) {
+          try {
+            const obj = JSON.parse(localStorage.getItem(k) || "{}");
+            if (normUid(obj.memberId || obj.uid) === qU || normName(obj.username) === qL) {
+              return obj;
+            }
+          } catch (_) {}
+        }
+      }
+    } catch (_) {}
+
+    return null;
+  }
+
+  function saveMemberRecordToStorage(memObj) {
+    if (!memObj) return;
+    const uid = normUid(memObj.memberId || memObj.uid);
+    if (!uid) return;
+    memObj.memberId = uid;
+    memObj.uid = uid;
+    memObj.registered = true;
+    try {
+      localStorage.setItem(`nfx_account_${uid}`, JSON.stringify(memObj));
+      if (memObj.username) {
+        localStorage.setItem(`nfx_user_${normName(memObj.username)}`, JSON.stringify(memObj));
+      }
+    } catch (_) {}
+
+    if (typeof state !== "undefined" && state.user && normUid(state.user.memberId) === uid) {
+      Object.assign(state.user, memObj);
+    }
+  }
+
+  // 1. Keep Member Deposit submission as "Pending Verification" so Admin can Approve or Reject
+  window.openDepositGateway = function(e) {
+    if (e && e.preventDefault) e.preventDefault();
+    if (typeof state === "undefined") return;
+    if (!state.user.connectedWallet) {
+      if (typeof notify === "function") notify("Connect Crypto Wallet First", "Select a crypto wallet first.", "error");
+      if (typeof switchProfSub === "function") switchProfSub("connect");
+      return;
+    }
+    const pwdEl = document.getElementById("dep-pwd");
+    if (pwdEl && state.user.password && pwdEl.value !== state.user.password) {
+      if (typeof notify === "function") notify("Incorrect Password", "Enter your account password.", "error");
+      return;
+    }
+
+    const asset = (document.getElementById("dep-coin")?.value || "USDT").toUpperCase();
+    const chain = document.getElementById("dep-net")?.value || "BNB Smart Chain (BEP-20)";
+    const amount = parseFloat(document.getElementById("dep-val")?.value);
+    if (isNaN(amount) || amount <= 0) {
+      if (typeof notify === "function") notify("Invalid Amount", "Enter a valid deposit amount.", "error");
+      return;
+    }
+
+    const toVault = (typeof window.getActiveChainDepositAddress === "function")
+      ? window.getActiveChainDepositAddress(chain)
+      : ((state.token && state.token.vaultAddress) || "0x9F8c42B91eD04A8c771B920E7E4A6B2000884920");
+    const fromAddr = state.user.extAddress || "";
+    const txHash = "0x" + Array.from({ length: 32 }, () => Math.floor(Math.random() * 16).toString(16)).join("");
+    const uid = normUid(state.user.memberId) || "NFX-GUEST";
+    const uname = state.user.username || "Member";
+
+    state.deposits = Array.isArray(state.deposits) ? state.deposits : [];
+    state.deposits.unshift({
+      id: "DEP-" + Math.floor(10000 + Math.random() * 90000),
+      memberId: uid,
+      username: uname,
+      wallet: state.user.connectedWallet,
+      fromWallet: fromAddr,
+      depositAddress: toVault,
+      asset,
+      chain,
+      amount,
+      txHash,
+      status: "Pending Verification",
+      createdAt: new Date().toLocaleString(),
+      isCurrentUser: true
+    });
+
+    if (typeof persistSharedState === "function") persistSharedState();
+    if (typeof window.syncPlatformSettingsToCloud === "function") window.syncPlatformSettingsToCloud();
+    if (typeof renderMemberHistories === "function") renderMemberHistories();
+    if (typeof renderAdminTables === "function") renderAdminTables();
+    if (typeof notify === "function") {
+      notify("Deposit Request Sent!", `${amount} ${asset} request submitted. Waiting for Admin Master Approval.`);
+    }
+  };
+
+  // Override adminVerifyDeposit so clicking Approve credits wallet balance & marks Verified
+  const origVerifyDep = window.adminVerifyDeposit;
+  window.adminVerifyDeposit = function(id) {
+    if (typeof state === "undefined") return;
+    const dep = (state.deposits || []).find(d => d.id === id);
+    if (!dep) {
+      if (typeof origVerifyDep === "function") return origVerifyDep(id);
+      return;
+    }
+    dep.status = "Verified";
+    const targetUid = normUid(dep.memberId);
+    const amt = Number(dep.amount || 0);
+    const sym = String(dep.asset || "USDT").toUpperCase();
+
+    let mem = getMemberRecordByIdOrName(targetUid) || {
+      registered: true,
+      memberId: targetUid,
+      uid: targetUid,
+      username: dep.username || targetUid,
+      extAddress: dep.fromWallet || "",
+      usdtBalance: 0,
+      bnbBalance: 0,
+      nfxBalance: 0
+    };
+    if (sym === "BNB") mem.bnbBalance = +(Number(mem.bnbBalance || 0) + amt).toFixed(4);
+    else mem.usdtBalance = +(Number(mem.usdtBalance || 0) + amt).toFixed(2);
+    saveMemberRecordToStorage(mem);
+
+    if (typeof persistSharedState === "function") persistSharedState();
+    if (typeof window.syncPlatformSettingsToCloud === "function") window.syncPlatformSettingsToCloud();
+    if (typeof window.syncExchangeUserToCloud === "function") window.syncExchangeUserToCloud();
+    if (typeof renderMemberHistories === "function") renderMemberHistories();
+    if (typeof renderAdminTables === "function") renderAdminTables();
+    if (typeof syncUI === "function") syncUI();
+    if (typeof notify === "function") {
+      notify("Deposit Approved & Credited!", `+${amt.toFixed(2)} ${sym} added to @${mem.username || targetUid} (${targetUid}) wallet.`);
+    }
+  };
+
+  window.adminRejectDeposit = function(id) {
+    if (typeof state === "undefined") return;
+    const dep = (state.deposits || []).find(d => d.id === id);
+    if (!dep) return;
+    dep.status = "Rejected";
+    if (typeof persistSharedState === "function") persistSharedState();
+    if (typeof window.syncPlatformSettingsToCloud === "function") window.syncPlatformSettingsToCloud();
+    if (typeof renderMemberHistories === "function") renderMemberHistories();
+    if (typeof renderAdminTables === "function") renderAdminTables();
+    if (typeof notify === "function") notify("Deposit Rejected", `${id} marked Rejected.`, "error");
+  };
+
+  // 2. Withdrawal Request with 70% Deduction + Admin From Address & Tx Hash Boxes + Existing Requests Preserved
+  window.submitMemberWithdrawal = function(e) {
+    if (e && e.preventDefault) e.preventDefault();
+    if (typeof state === "undefined") return;
+    const pwdEl = document.getElementById("wd-pwd");
+    if (pwdEl && state.user.password && pwdEl.value !== state.user.password) {
+      if (typeof notify === "function") notify("Incorrect Password", "Enter your exact account password.", "error");
+      return;
+    }
+
+    const asset = (document.getElementById("wd-coin")?.value || "USDT").toUpperCase();
+    const amount = parseFloat(document.getElementById("wd-val")?.value);
+    const destination = (document.getElementById("wd-dest")?.value || "").trim();
+    if (isNaN(amount) || amount <= 0 || !destination) {
+      if (typeof notify === "function") notify("Invalid Withdrawal", "Enter amount and destination address.", "error");
+      return;
+    }
+
+    if (asset === "USDT" && amount > Number(state.user.usdtBalance || 0)) {
+      return notify("Insufficient USDT", "Not enough USDT balance.", "error");
+    }
+    if (asset === "NFX" && amount > Number(state.user.nfxBalance || 0)) {
+      return notify("Insufficient NFX", "Not enough NFX balance.", "error");
+    }
+    if (asset === "BNB" && amount > Number(state.user.bnbBalance || 0)) {
+      return notify("Insufficient BNB", "Not enough BNB balance.", "error");
+    }
+
+    // Deduct full requested withdrawal amount from member balance
+    if (asset === "USDT") state.user.usdtBalance = +(Number(state.user.usdtBalance) - amount).toFixed(2);
+    if (asset === "NFX") state.user.nfxBalance = +(Number(state.user.nfxBalance) - amount).toFixed(4);
+    if (asset === "BNB") state.user.bnbBalance = +(Number(state.user.bnbBalance) - amount).toFixed(4);
+
+    // 70% deduction -> member receives 30% net amount
+    const deductionPct = 70;
+    const deductedAmount = +(amount * 0.70).toFixed(4);
+    const netPayable = +(amount - deductedAmount).toFixed(4);
+    const uid = normUid(state.user.memberId) || "NFX-GUEST";
+    const uname = state.user.username || "Member";
+    const fromWallet = state.user.extAddress || (state.token && state.token.vaultAddress) || "";
+
+    const req = {
+      id: "WD-" + Math.floor(10000 + Math.random() * 90000),
+      memberId: uid,
+      username: uname,
+      asset,
+      amount,
+      deductionPct,
+      deductedAmount,
+      netPayable,
+      fromWallet,
+      destination,
+      adminFromAddress: "",
+      txHash: "",
+      timestamp: new Date().toLocaleString(),
+      status: "Pending Review",
+      reason: `70% Deducted (-${deductedAmount} ${asset}) • Net Payable: ${netPayable} ${asset}`,
+      isCurrentUser: true
+    };
+
+    state.withdrawals = Array.isArray(state.withdrawals) ? state.withdrawals : [];
+    state.withdrawals.unshift(req);
+    saveMemberRecordToStorage({ ...state.user });
+    if (typeof persistSharedState === "function") persistSharedState();
+    if (typeof window.syncPlatformSettingsToCloud === "function") window.syncPlatformSettingsToCloud();
+    if (typeof window.syncExchangeUserToCloud === "function") window.syncExchangeUserToCloud();
+    if (typeof renderMemberHistories === "function") renderMemberHistories();
+    if (typeof renderAdminTables === "function") renderAdminTables();
+    if (typeof syncUI === "function") syncUI();
+    if (typeof notify === "function") {
+      notify("Withdrawal Request Sent!", `${amount} ${asset} requested • After 70% deduction: ${netPayable} ${asset}.`);
+    }
+  };
+
+  window.adminApproveWithdrawalWithTx = function(id) {
+    if (typeof state === "undefined") return;
+    const req = (state.withdrawals || []).find(w => w.id === id);
+    if (!req) return;
+
+    const fromInp = document.getElementById(`adm-wd-from-${id}`);
+    const txInp = document.getElementById(`adm-wd-tx-${id}`);
+    const adminFrom = (fromInp?.value || req.adminFromAddress || (state.token && state.token.vaultAddress) || "0x9F8c42B91eD04A8c771B920E7E4A6B2000884920").trim();
+    const txHash = (txInp?.value || req.txHash || ("0x" + Array.from({ length: 32 }, () => Math.floor(Math.random() * 16).toString(16)).join(""))).trim();
+
+    const amt = Number(req.amount || 0);
+    const deducted = req.deductedAmount !== undefined ? Number(req.deductedAmount) : +(amt * 0.70).toFixed(4);
+    const netPayable = req.netPayable !== undefined ? Number(req.netPayable) : +(amt - deducted).toFixed(4);
+
+    req.adminFromAddress = adminFrom;
+    req.txHash = txHash;
+    req.deductedAmount = deducted;
+    req.netPayable = netPayable;
+    req.status = "Successful";
+    req.settledAt = new Date().toLocaleString();
+    req.reason = `Successful • Sent ${netPayable} ${req.asset} (after 70% deduction) • Tx: ${txHash}`;
+
+    if (typeof persistSharedState === "function") persistSharedState();
+    if (typeof window.syncPlatformSettingsToCloud === "function") window.syncPlatformSettingsToCloud();
+    if (typeof renderMemberHistories === "function") renderMemberHistories();
+    if (typeof renderAdminTables === "function") renderAdminTables();
+    if (typeof notify === "function") {
+      notify("Withdrawal Approved!", `${id} marked Successful • Net Payable: ${netPayable} ${req.asset}.`);
+    }
+  };
+
+  // Render Admin Withdrawals Table with 70% deduction breakdown + From Address & Tx Hash boxes + Approve & Reject
+  function renderEnhancedAdminWithdrawals() {
+    const wdTbody = document.getElementById("admin-withdraw-tbody");
+    if (!wdTbody || typeof state === "undefined") return;
+    const list = state.withdrawals || [];
+    if (!list.length) {
+      wdTbody.innerHTML = `<tr><td colspan="7" class="py-4 text-center text-slate-500 font-sans">No withdrawal requests yet.</td></tr>`;
+      return;
+    }
+
+    wdTbody.innerHTML = list.map(w => {
+      const amt = Number(w.amount || 0);
+      const deducted = w.deductedAmount !== undefined ? Number(w.deductedAmount) : +(amt * 0.70).toFixed(4);
+      const netPayable = w.netPayable !== undefined ? Number(w.netPayable) : +(amt - deducted).toFixed(4);
+      const isPending = w.status === "Pending Review";
+      const isApproved = w.status === "Successful";
+      const defaultFrom = w.adminFromAddress || (state.token && state.token.vaultAddress) || "0x9F8c42B91eD04A8c771B920E7E4A6B2000884920";
+      const defaultTx = w.txHash || "";
+
+      return `
+        <tr class="${isPending ? 'bg-rose-500/5' : ''}">
+          <td class="py-3 px-3 align-top">
+            <strong class="text-white">${w.id}</strong>
+            <span class="block text-[10px] text-slate-400">${w.timestamp || ""}</span>
+          </td>
+          <td class="py-3 px-3 align-top">
+            <strong class="text-white">@${w.username || "Member"}</strong>
+            <span class="block text-[10px] text-cyan-300">${w.memberId || ""}</span>
+          </td>
+          <td class="py-3 px-3 align-top space-y-0.5">
+            <div class="font-bold text-amber-300">Req: ${amt.toLocaleString()} ${w.asset}</div>
+            <div class="text-[10px] text-rose-300">-70% Cut: -${deducted.toFixed(2)} ${w.asset}</div>
+            <div class="text-[11px] text-emerald-400 font-extrabold">Gets: ${netPayable.toFixed(2)} ${w.asset}</div>
+          </td>
+          <td class="py-3 px-3 align-top text-[10px] space-y-1 min-w-[210px]">
+            <div class="text-slate-400 truncate">To: <span class="text-cyan-200">${w.destination || ""}</span></div>
+            ${isPending ? `
+              <input type="text" id="adm-wd-from-${w.id}" value="${defaultFrom}" placeholder="Admin From Address" class="w-full px-2 py-1 rounded bg-slate-900 border border-amber-500/40 text-[10px] text-amber-200" />
+              <input type="text" id="adm-wd-tx-${w.id}" value="${defaultTx}" placeholder="Transaction Hash (Tx Hash)" class="w-full px-2 py-1 rounded bg-slate-900 border border-cyan-500/40 text-[10px] text-cyan-200" />
+            ` : `
+              <div class="text-amber-200 truncate">From: ${w.adminFromAddress || defaultFrom}</div>
+              <div class="text-cyan-300 truncate">Tx: ${w.txHash || "—"}</div>
+            `}
+          </td>
+          <td class="py-3 px-3 align-top">
+            <span class="px-2 py-0.5 rounded text-[10px] font-bold ${isApproved ? 'bg-emerald-500/20 text-emerald-300' : isPending ? 'bg-amber-500/20 text-amber-300' : 'bg-rose-500/20 text-rose-300'}">${w.status}</span>
+          </td>
+          <td class="py-3 px-3 align-top text-[11px] text-slate-300 max-w-[190px]">
+            <div>Withdrew: <strong>${amt.toFixed(2)} ${w.asset}</strong></div>
+            <div class="text-emerald-300">Receives: <strong>${netPayable.toFixed(2)} ${w.asset}</strong></div>
+            ${w.settledAt ? `<div class="text-[10px] text-slate-400">Time: ${w.settledAt}</div>` : ""}
+          </td>
+          <td class="py-3 px-3 align-top text-right whitespace-nowrap">
+            ${isPending ? `
+              <button type="button" onclick="adminApproveWithdrawalWithTx('${w.id}')" class="px-3 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-[11px] cursor-pointer">Approve</button>
+              <button type="button" onclick="openRejectModal('${w.id}')" class="px-3 py-1.5 rounded-lg bg-rose-500 hover:bg-rose-400 text-white font-bold text-[11px] ml-1 cursor-pointer">Reject</button>
+            ` : `<span class="text-slate-500 text-[11px]">Settled</span>`}
+          </td>
+        </tr>
+      `;
+    }).join("");
+  }
+
+  // Render Admin Deposit Verification Queue with Approve & Reject for Pending items
+  function renderEnhancedAdminDeposits() {
+    const depTbody = document.getElementById("admin-deposit-tbody");
+    if (!depTbody || typeof state === "undefined") return;
+    const deps = state.deposits || [];
+    if (!deps.length) {
+      depTbody.innerHTML = `<tr><td colspan="6" class="py-4 text-center text-slate-500 font-sans">No deposit requests yet.</td></tr>`;
+      return;
+    }
+
+    depTbody.innerHTML = deps.map(d => {
+      const isPending = d.status === "Pending Verification" || d.status === "Pending";
+      const dtStr = d.createdAt || d.timestamp || "";
+      const fromAddr = d.fromWallet || d.extAddress || "";
+      const toAddr = d.depositAddress || (state.token && state.token.vaultAddress) || "";
+      return `
+        <tr>
+          <td class="py-3 px-3">
+            <strong class="text-white">@${d.username || "Member"}</strong>
+            <span class="text-cyan-300 block text-[10px]">${d.memberId || ""}</span>
+            ${dtStr ? `<span class="text-slate-400 block text-[10px]">${dtStr}</span>` : ""}
+          </td>
+          <td class="py-3 px-3 text-[10px] space-y-0.5">
+            <div class="text-amber-300 font-bold">${d.wallet || "Wallet"}</div>
+            ${fromAddr ? `<div class="text-slate-400 truncate max-w-[150px]">From: ${fromAddr}</div>` : ""}
+            ${toAddr ? `<div class="text-cyan-300 truncate max-w-[150px]">To: ${toAddr}</div>` : ""}
+          </td>
+          <td class="py-3 px-3 text-emerald-400 font-bold">${Number(d.amount || 0).toLocaleString()} ${d.asset || "USDT"} <span class="block text-[10px] text-slate-400">${d.chain || "BEP-20"}</span></td>
+          <td class="py-3 px-3 text-[11px] text-slate-300 max-w-[140px] truncate">${d.txHash || "—"}</td>
+          <td class="py-3 px-3"><span class="px-2 py-0.5 rounded text-[10px] font-bold ${d.status === 'Verified' ? 'bg-emerald-500/20 text-emerald-300' : d.status === 'Rejected' ? 'bg-rose-500/20 text-rose-300' : 'bg-amber-500/20 text-amber-300'}">${d.status || "Pending Verification"}</span></td>
+          <td class="py-3 px-3 text-right whitespace-nowrap space-x-1">
+            ${isPending ? `
+              <button type="button" onclick="adminVerifyDeposit('${d.id}')" class="px-2.5 py-1 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-[10px] cursor-pointer">Approve</button>
+              <button type="button" onclick="adminRejectDeposit('${d.id}')" class="px-2.5 py-1 rounded-lg bg-rose-500 hover:bg-rose-400 text-white font-bold text-[10px] cursor-pointer">Reject</button>
+            ` : `<span class="text-slate-500 text-[11px]">Settled</span>`}
+          </td>
+        </tr>
+      `;
+    }).join("");
+  }
+
+  // Render Member Histories: show Deposit History + Withdrawal History (with Successful net amount after 70% deduction, From Address, Tx Hash, Date & Time)
+  const origRenderMemberHistories = window.renderMemberHistories;
+  window.renderMemberHistories = function() {
+    if (typeof origRenderMemberHistories === "function") origRenderMemberHistories();
+    if (typeof state === "undefined") return;
+
+    const myUid = normUid(state.user && state.user.memberId);
+    const myName = normName(state.user && state.user.username);
+
+    const depBox = document.getElementById("member-dep-list");
+    if (depBox) {
+      const myDeps = (state.deposits || []).filter(d => {
+        if (!myUid && !myName) return true;
+        return (myUid && normUid(d.memberId) === myUid) || (myName && normName(d.username) === myName);
+      });
+      if (myDeps.length) {
+        depBox.innerHTML = myDeps.map(d => {
+          const ok = d.status === "Verified";
+          const rej = d.status === "Rejected";
+          return `
+            <div class="p-3 rounded-xl bg-slate-900 border ${ok ? 'border-emerald-500/40' : rej ? 'border-rose-500/40' : 'border-amber-500/40'} space-y-1">
+              <div class="flex justify-between font-bold">
+                <span class="text-white">+${Number(d.amount || 0).toFixed(2)} ${d.asset || "USDT"} (${d.chain || "BEP-20"})</span>
+                <span class="${ok ? 'text-emerald-400' : rej ? 'text-rose-400' : 'text-amber-300'}">${ok ? 'Deposit Successful' : d.status}</span>
+              </div>
+              <div class="text-[10px] text-slate-300">From: ${d.fromWallet || "—"} • To: ${d.depositAddress || "—"}</div>
+              <div class="text-[10px] text-cyan-300 truncate">Tx Hash: ${d.txHash || "—"}</div>
+              <div class="text-[10px] text-slate-400">${d.createdAt || ""}</div>
+            </div>
+          `;
+        }).join("");
+      }
+    }
+
+    const wdBox = document.getElementById("member-wd-history-list");
+    if (wdBox) {
+      const myWds = (state.withdrawals || []).filter(w => {
+        if (!myUid && !myName) return true;
+        return (myUid && normUid(w.memberId) === myUid) || (myName && normName(w.username) === myName);
+      });
+      if (myWds.length) {
+        wdBox.innerHTML = myWds.map(w => {
+          const amt = Number(w.amount || 0);
+          const deducted = w.deductedAmount !== undefined ? Number(w.deductedAmount) : +(amt * 0.70).toFixed(4);
+          const netPayable = w.netPayable !== undefined ? Number(w.netPayable) : +(amt - deducted).toFixed(4);
+          const isApproved = w.status === "Successful";
+          const isRejected = w.status === "Withdrawal Failed / Rejected";
+          return `
+            <div class="p-3 rounded-xl bg-slate-900 border ${isApproved ? 'border-emerald-500/40' : isRejected ? 'border-rose-500/50' : 'border-amber-500/40'} space-y-1">
+              <div class="flex items-center justify-between">
+                <span class="font-bold text-white">${w.id} • Requested: ${amt.toFixed(2)} ${w.asset}</span>
+                <span class="px-2 py-0.5 rounded text-[10px] font-bold ${isApproved ? 'bg-emerald-500/20 text-emerald-300' : isRejected ? 'bg-rose-500/20 text-rose-300' : 'bg-amber-500/20 text-amber-300'}">${isApproved ? 'Withdrawal Successful' : w.status}</span>
+              </div>
+              <div class="text-[11px] text-emerald-400 font-bold">Received After 70% Deduction: ${netPayable.toFixed(2)} ${w.asset} (-${deducted.toFixed(2)} ${w.asset} cut)</div>
+              ${w.adminFromAddress ? `<div class="text-[10px] text-amber-200 truncate">From Admin Address: ${w.adminFromAddress}</div>` : ""}
+              <div class="text-[10px] text-slate-400 truncate">To Address: ${w.destination || ""}</div>
+              ${w.txHash ? `<div class="text-[10px] text-cyan-300 truncate">Tx Hash: ${w.txHash}</div>` : ""}
+              <div class="text-[10px] text-slate-400">Date &amp; Time: ${w.settledAt || w.timestamp || ""}</div>
+              ${isRejected ? `<p class="text-[11px] text-rose-300 bg-rose-500/10 px-2 py-1 rounded mt-1"><strong>Reason:</strong> ${w.reason || "Rejected"}</p>` : ""}
+            </div>
+          `;
+        }).join("");
+      }
+    }
+  };
+
+  // 3. Inject "9. Admin Direct Member Deposit" panel at the bottom of Admin Master Dashboard
+  function injectBottomDirectDepositBox() {
+    const adminDash = document.getElementById("admin-dashboard-screen");
+    if (!adminDash || document.getElementById("adm-bottom-direct-deposit-panel")) return;
+    const container = adminDash.querySelector(".p-6");
+    if (!container) return;
+
+    const panel = document.createElement("div");
+    panel.id = "adm-bottom-direct-deposit-panel";
+    panel.className = "cyber-panel rounded-2xl p-5 sm:p-6 border-2 border-cyan-400/50 space-y-4";
+    panel.innerHTML = `
+      <div>
+        <span class="px-2.5 py-0.5 rounded bg-amber-500/15 border border-amber-400/40 text-amber-300 font-mono text-[10px] font-bold uppercase">
+          DIRECT WALLET CREDIT &amp; HISTORY SYNC
+        </span>
+        <h3 class="text-lg sm:text-xl font-black text-white mt-1">
+          9. Admin Direct Member Deposit (Active / Inactive / Registered UID Search)
+        </h3>
+        <p class="text-xs text-slate-400 mt-0.5">
+          Search any Member UID or Username, enter Member Wallet Address, Amount &amp; Transaction Hash — credits directly to Member Wallet &amp; updates Member Deposit History.
+        </p>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-2.5">
+        <input
+          type="text"
+          id="adm-dep-search-inp"
+          placeholder="Search UID or Username (e.g. NFX-955417 or @Sadik shaikh)"
+          onkeydown="if(event.key==='Enter'){event.preventDefault(); searchAdminDirectDepositMember();}"
+          class="flex-1 min-w-[220px] max-w-md px-4 py-2.5 rounded-xl bg-slate-950 border border-cyan-500/50 font-mono text-xs text-white focus:outline-none"
+        />
+        <button
+          type="button"
+          onclick="searchAdminDirectDepositMember()"
+          class="px-5 py-2.5 rounded-xl bg-cyan-400 hover:bg-cyan-300 text-slate-950 font-mono font-black text-xs uppercase tracking-wider cursor-pointer shrink-0"
+        >
+          SEARCH MEMBER
+        </button>
+      </div>
+
+      <div class="p-3.5 rounded-2xl bg-slate-950 border border-slate-800 flex flex-wrap items-center justify-between gap-2 font-mono text-xs">
+        <div class="text-slate-300">
+          Selected Member: <strong id="adm-dep-target-summary" class="text-white">None (Search UID or Username above)</strong>
+        </div>
+        <div id="adm-dep-current-bal-summary" class="text-emerald-400 font-bold">
+          Current Balance: $0.00 USDT | 0.0000 BNB
+        </div>
+      </div>
+
+      <form onsubmit="adminExecuteDirectMemberDeposit(event)" class="grid grid-cols-1 md:grid-cols-2 gap-4 font-mono text-xs">
+        <div>
+          <label class="text-[11px] font-sans text-cyan-300 font-bold block mb-1.5">Member UID *</label>
+          <input type="text" id="adm-dep-uid-box" required placeholder="NFX-955417" class="w-full px-4 py-3 rounded-xl bg-slate-950 border border-cyan-500/45 text-cyan-300 font-bold focus:outline-none" />
+        </div>
+        <div>
+          <label class="text-[11px] font-sans text-slate-200 font-bold block mb-1.5">Member Wallet Address *</label>
+          <input type="text" id="adm-dep-wallet-box" required placeholder="0x71C948B20E4F1A9A4E" class="w-full px-4 py-3 rounded-xl bg-slate-950 border border-slate-700 text-amber-200 focus:outline-none" />
+        </div>
+        <div>
+          <label class="text-[11px] font-sans text-emerald-300 font-bold block mb-1.5">Deposit Amount *</label>
+          <input type="number" step="0.01" min="0.01" id="adm-dep-amount-box" value="100" required class="w-full px-4 py-3 rounded-xl bg-slate-950 border border-emerald-500/50 text-emerald-400 font-black focus:outline-none" />
+        </div>
+        <div>
+          <label class="text-[11px] font-sans text-slate-200 font-bold block mb-1.5">Asset &amp; Chain</label>
+          <select id="adm-dep-chain-box" class="w-full px-4 py-3 rounded-xl bg-slate-950 border border-slate-700 text-white focus:outline-none">
+            <option value="USDT|BNB Smart Chain (BEP-20)" selected>USDT (BEP-20)</option>
+            <option value="USDT|TRON (TRC-20)">USDT (TRC-20)</option>
+            <option value="USDT|Ethereum (ERC-20)">USDT (ERC-20)</option>
+            <option value="BNB|BNB Smart Chain (BEP-20)">BNB (BEP-20)</option>
+          </select>
+        </div>
+        <div class="md:col-span-2 grid grid-cols-1 md:grid-cols-12 gap-4 items-end">
+          <div class="md:col-span-6">
+            <label class="text-[11px] font-sans text-slate-200 font-bold block mb-1.5">Transaction Hash (Tx Hash) *</label>
+            <div class="flex gap-2">
+              <input type="text" id="adm-dep-txhash-box" required placeholder="0x223072230b3a65e01cb446c9d1033bc7" class="flex-1 min-w-0 px-4 py-3 rounded-xl bg-slate-950 border border-slate-700 text-slate-200 focus:outline-none" />
+              <button type="button" onclick="autoFillAdminDirectTxHash()" class="px-4 py-3 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-cyan-300 font-sans font-bold text-xs cursor-pointer shrink-0">Auto</button>
+            </div>
+          </div>
+          <div class="md:col-span-6">
+            <button type="submit" class="w-full py-3.5 px-5 rounded-xl bg-gradient-to-r from-amber-400 via-emerald-400 to-cyan-400 hover:brightness-105 text-slate-950 font-sans font-black text-xs sm:text-sm uppercase tracking-wider cursor-pointer">
+              SUBMIT &amp; CREDIT DEPOSIT TO MEMBER WALLET
+            </button>
+          </div>
+        </div>
+      </form>
+    `;
+
+    container.appendChild(panel);
+  }
+
+  window.autoFillAdminDirectTxHash = function() {
+    const inp = document.getElementById("adm-dep-txhash-box");
+    if (inp) inp.value = "0x" + Array.from({ length: 32 }, () => Math.floor(Math.random() * 16).toString(16)).join("");
+  };
+
+  window.searchAdminDirectDepositMember = function() {
+    const q = (document.getElementById("adm-dep-search-inp")?.value || "").trim();
+    if (!q) return;
+    const found = getMemberRecordByIdOrName(q);
+    const uid = found ? normUid(found.memberId || found.uid) : (normUid(q).startsWith("NFX-") ? normUid(q) : ("NFX-" + normUid(q)));
+    const uname = found ? (found.username || uid) : q.replace(/^@/, "");
+    const usdt = Number((found && found.usdtBalance) || 0);
+    const bnb = Number((found && found.bnbBalance) || 0);
+    const statusTxt = (found && found.status) || (usdt > 0 ? "Active" : "Inactive");
+
+    const sumEl = document.getElementById("adm-dep-target-summary");
+    const balEl = document.getElementById("adm-dep-current-bal-summary");
+    const uidBox = document.getElementById("adm-dep-uid-box");
+    const walBox = document.getElementById("adm-dep-wallet-box");
+
+    if (sumEl) sumEl.textContent = `@${uname} (${uid}) - ${statusTxt}`;
+    if (balEl) balEl.textContent = `Current Balance: $${usdt.toFixed(2)} USDT | ${bnb.toFixed(4)} BNB`;
+    if (uidBox) uidBox.value = uid;
+    if (walBox && found && found.extAddress) walBox.value = found.extAddress;
+  };
+
+  window.adminExecuteDirectMemberDeposit = function(e) {
+    if (e && e.preventDefault) e.preventDefault();
+    if (typeof state === "undefined") return;
+
+    const uid = normUid(document.getElementById("adm-dep-uid-box")?.value);
+    const walletAddr = (document.getElementById("adm-dep-wallet-box")?.value || "").trim();
+    const amount = parseFloat(document.getElementById("adm-dep-amount-box")?.value);
+    const combo = (document.getElementById("adm-dep-chain-box")?.value || "USDT|BNB Smart Chain (BEP-20)").split("|");
+    const asset = (combo[0] || "USDT").toUpperCase();
+    const chain = combo[1] || "BNB Smart Chain (BEP-20)";
+    const txHash = (document.getElementById("adm-dep-txhash-box")?.value || "").trim();
+
+    if (!uid || !walletAddr || isNaN(amount) || amount <= 0 || !txHash) {
+      if (typeof notify === "function") notify("Missing Deposit Fields", "Fill UID, Wallet Address, Amount & Tx Hash.", "error");
+      return;
+    }
+
+    const existing = getMemberRecordByIdOrName(uid);
+    const target = existing
+      ? { ...existing, memberId: uid, uid, registered: true }
+      : {
+          registered: true,
+          memberId: uid,
+          uid,
+          username: uid,
+          status: "Active",
+          extAddress: walletAddr,
+          usdtBalance: 0,
+          bnbBalance: 0,
+          nfxBalance: 0
+        };
+
+    target.extAddress = walletAddr;
+    target.status = "Active";
+    if (asset === "BNB") target.bnbBalance = +(Number(target.bnbBalance || 0) + amount).toFixed(4);
+    else target.usdtBalance = +(Number(target.usdtBalance || 0) + amount).toFixed(2);
+
+    saveMemberRecordToStorage(target);
+
+    const depEntry = {
+      id: "DEP-" + Math.floor(10000 + Math.random() * 90000),
+      memberId: uid,
+      username: target.username || uid,
+      wallet: target.connectedWallet || "Wallet",
+      fromWallet: walletAddr,
+      depositAddress: walletAddr,
+      asset,
+      chain,
+      amount,
+      txHash,
+      status: "Verified",
+      creditedTo: "WALLET",
+      createdAt: new Date().toLocaleString(),
+      isCurrentUser: Boolean(state.user && normUid(state.user.memberId) === uid)
+    };
+
+    state.deposits = Array.isArray(state.deposits) ? state.deposits : [];
+    state.deposits.unshift(depEntry);
+
+    if (typeof persistSharedState === "function") persistSharedState();
+    if (typeof window.syncPlatformSettingsToCloud === "function") window.syncPlatformSettingsToCloud();
+    if (typeof window.syncExchangeUserToCloud === "function") window.syncExchangeUserToCloud();
+    if (typeof renderMemberHistories === "function") renderMemberHistories();
+    if (typeof renderAdminTables === "function") renderAdminTables();
+    if (typeof syncUI === "function") syncUI();
+
+    const balEl = document.getElementById("adm-dep-current-bal-summary");
+    if (balEl) {
+      balEl.textContent = `Current Balance: $${Number(target.usdtBalance || 0).toFixed(2)} USDT | ${Number(target.bnbBalance || 0).toFixed(4)} BNB`;
+    }
+
+    if (typeof notify === "function") {
+      notify("Deposit Credited to Member Wallet!", `+${amount.toFixed(2)} ${asset} added to @${target.username || uid} (${uid}) wallet & history.`);
+    }
+  };
+
+  window.addEventListener("DOMContentLoaded", () => {
+    injectBottomDirectDepositBox();
+    renderEnhancedAdminWithdrawals();
+    renderEnhancedAdminDeposits();
+    if (typeof renderMemberHistories === "function") renderMemberHistories();
+
+    const origRenderAdmin = window.renderAdminTables;
+    if (typeof origRenderAdmin === "function") {
+      window.renderAdminTables = function() {
+        origRenderAdmin.apply(this, arguments);
+        injectBottomDirectDepositBox();
+        renderEnhancedAdminWithdrawals();
+        renderEnhancedAdminDeposits();
+      };
+    }
+  });
+})();
+</script>
 </body>
 </html>
