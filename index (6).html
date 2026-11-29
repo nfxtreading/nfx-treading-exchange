@@ -1,0 +1,1267 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>NFX Trading Exchange | High-Liquidity BEP-20 & Global Crypto Terminal</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700;800&family=Orbitron:wght@500;700;800;900&family=Rajdhani:wght@500;600;700&display=swap" rel="stylesheet">
+
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+            display: ['Orbitron', 'sans-serif'],
+            tech: ['Rajdhani', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+          animation: {
+            'spin-cw': 'spinCW 18s linear infinite',
+            'spin-ccw': 'spinCCW 24s linear infinite',
+            'pulse-core': 'pulseCore 3s ease-in-out infinite',
+            'cta-pulse': 'ctaPulse 2.4s ease-in-out infinite',
+            'marquee': 'marquee 34s linear infinite',
+          },
+          keyframes: {
+            spinCW: { '0%': { transform: 'rotate(0deg)' }, '100%': { transform: 'rotate(360deg)' } },
+            spinCCW: { '0%': { transform: 'rotate(360deg)' }, '100%': { transform: 'rotate(0deg)' } },
+            pulseCore: {
+              '0%, 100%': { transform: 'scale(1)', filter: 'drop-shadow(0 0 18px rgba(0,242,254,0.85))' },
+              '50%': { transform: 'scale(1.06)', filter: 'drop-shadow(0 0 34px rgba(251,191,36,0.95))' },
+            },
+            ctaPulse: {
+              '0%, 100%': { boxShadow: '0 0 22px rgba(0, 242, 254, 0.55), inset 0 0 14px rgba(0, 242, 254, 0.45)', transform: 'scale(1)' },
+              '50%': { boxShadow: '0 0 38px rgba(0, 242, 254, 0.95), inset 0 0 24px rgba(0, 242, 254, 0.75)', transform: 'scale(1.03)' },
+            },
+            marquee: { '0%': { transform: 'translateX(0%)' }, '100%': { transform: 'translateX(-50%)' } }
+          }
+        }
+      }
+    };
+  </script>
+
+  <style>
+    body {
+      background-color: #03070d;
+      color: #e2e8f0;
+      background-image: radial-gradient(circle at 50% 45%, rgba(0, 210, 255, 0.14) 0%, rgba(4, 11, 22, 0.96) 62%, #02050a 100%);
+      overflow-x: hidden;
+    }
+    .metallic-chassis {
+      background: linear-gradient(160deg, #1b2838 0%, #0b131e 18%, #070d16 82%, #1a2636 100%);
+      border: 2px solid #3c4f65;
+      box-shadow: 0 28px 80px rgba(0, 0, 0, 0.9), inset 0 1px 1px rgba(255, 255, 255, 0.25), inset 0 0 35px rgba(0, 242, 254, 0.12);
+      transition: transform 0.25s ease;
+    }
+    .inner-screen-bezel {
+      background: radial-gradient(circle at 50% 48%, rgba(0, 225, 255, 0.14) 0%, rgba(6, 14, 26, 0.95) 55%, #040912 100%);
+      border: 1.5px solid rgba(0, 242, 254, 0.38);
+      box-shadow: inset 0 0 45px rgba(0, 242, 254, 0.14);
+    }
+    .neon-bar-h {
+      background: linear-gradient(90deg, transparent, #00f2fe, #e0faff, #00f2fe, transparent);
+      box-shadow: 0 0 18px #00f2fe, 0 0 32px rgba(0, 242, 254, 0.65);
+    }
+    .neon-bar-v {
+      background: linear-gradient(180deg, transparent, #00f2fe, #e0faff, #00f2fe, transparent);
+      box-shadow: 0 0 18px #00f2fe, 0 0 32px rgba(0, 242, 254, 0.65);
+    }
+    .holo-card-cyan {
+      background: linear-gradient(135deg, rgba(10, 26, 44, 0.85), rgba(5, 14, 26, 0.92));
+      border: 1px solid rgba(0, 242, 254, 0.45);
+      box-shadow: 0 0 18px rgba(0, 242, 254, 0.12), inset 0 0 12px rgba(0, 242, 254, 0.08);
+    }
+    .holo-card-gold {
+      background: linear-gradient(135deg, rgba(44, 34, 14, 0.85), rgba(18, 14, 6, 0.92));
+      border: 1.5px solid rgba(251, 191, 36, 0.75);
+      box-shadow: 0 0 22px rgba(251, 191, 36, 0.24), inset 0 0 14px rgba(251, 191, 36, 0.14);
+    }
+    .cyber-panel {
+      background: linear-gradient(145deg, rgba(11, 21, 37, 0.92), rgba(6, 11, 21, 0.96));
+      backdrop-filter: blur(14px);
+      border: 1px solid rgba(0, 242, 254, 0.24);
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.55);
+    }
+    .chamfer-btn {
+      clip-path: polygon(16px 0%, calc(100% - 16px) 0%, 100% 50%, calc(100% - 16px) 100%, 16px 100%, 0% 50%);
+    }
+    .neon-cyan-text { text-shadow: 0 0 16px rgba(0, 242, 254, 0.78); }
+    .orbital-stage { perspective: 900px; }
+    .orbital-tilt-ring { transform: rotateX(58deg) rotateY(-14deg); transform-style: preserve-3d; }
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: #040912; }
+    ::-webkit-scrollbar-thumb { background: #1e334a; border-radius: 999px; }
+    ::-webkit-scrollbar-thumb:hover { background: #00f2fe; }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col items-center justify-start lg:justify-center p-2 sm:p-4 lg:p-6 selection:bg-cyan-400/30 selection:text-cyan-100">
+
+  <div id="toast-container" class="fixed top-5 right-5 z-[220] flex flex-col gap-2.5 max-w-sm w-full pointer-events-none"></div>
+
+  <div id="chassis-scale-wrapper" class="w-full max-w-[1540px] flex justify-center">
+    <div id="metallic-chassis" class="metallic-chassis relative w-full max-w-[1540px] rounded-[24px] p-2.5 sm:p-3.5 lg:p-4">
+      <div class="neon-bar-h absolute -top-[2px] left-1/2 -translate-x-1/2 w-56 sm:w-80 h-[4px] rounded-full"></div>
+      <div class="neon-bar-h absolute -bottom-[2px] left-1/2 -translate-x-1/2 w-56 sm:w-80 h-[4px] rounded-full"></div>
+      <div class="neon-bar-v hidden sm:block absolute top-1/2 -left-[2px] -translate-y-1/2 w-[4px] h-44 rounded-full"></div>
+      <div class="neon-bar-v hidden sm:block absolute top-1/2 -right-[2px] -translate-y-1/2 w-[4px] h-44 rounded-full"></div>
+
+      <div class="inner-screen-bezel relative rounded-[18px] overflow-hidden min-h-[760px] flex flex-col justify-between">
+
+        <!-- PORTAL A: MEMBER EXCHANGE -->
+        <div id="portal-member-root" class="flex-1 flex flex-col justify-between">
+
+          <section id="view-landing" class="flex-1 flex flex-col justify-between p-5 sm:p-7 lg:p-9 relative">
+            <header class="flex flex-wrap items-center justify-between gap-4 z-20">
+              <div class="flex items-center gap-3.5">
+                <div class="relative w-12 h-12 flex items-center justify-center">
+                  <div class="absolute inset-0 rounded-xl bg-cyan-400/20 blur-md animate-pulse"></div>
+                  <svg class="w-11 h-11 relative z-10" viewBox="0 0 48 48" fill="none">
+                    <path d="M8 38V10L24 38V10" stroke="url(#nfxGrad1)" stroke-width="4.2" stroke-linecap="round" stroke-linejoin="round"/>
+                    <path d="M29 10H41M29 24H39M29 10V38" stroke="url(#nfxGrad2)" stroke-width="4.2" stroke-linecap="round" stroke-linejoin="round"/>
+                    <defs>
+                      <linearGradient id="nfxGrad1" x1="8" y1="10" x2="24" y2="38" gradientUnits="userSpaceOnUse">
+                        <stop stop-color="#38BDF8"/><stop offset="1" stop-color="#00F2FE"/>
+                      </linearGradient>
+                      <linearGradient id="nfxGrad2" x1="29" y1="10" x2="41" y2="38" gradientUnits="userSpaceOnUse">
+                        <stop stop-color="#00F2FE"/><stop offset="1" stop-color="#10B981"/>
+                      </linearGradient>
+                    </defs>
+                  </svg>
+                </div>
+                <div>
+                  <h2 class="font-display font-black text-2xl sm:text-3xl tracking-wider text-white neon-cyan-text leading-none">NFX</h2>
+                  <p class="font-tech font-semibold text-sm sm:text-base text-slate-200 tracking-wide mt-0.5">NFX Trading Exchange</p>
+                  <p class="font-mono text-[10px] text-slate-400">BEP-20 High-Liquidity Core • Global Multi-Asset Engine</p>
+                </div>
+              </div>
+
+              <div class="flex items-center gap-2.5 text-xs font-mono">
+                <span class="px-3.5 py-1.5 rounded-lg holo-card-cyan text-cyan-300 flex items-center gap-2">
+                  <span class="w-2 h-2 rounded-full bg-emerald-400 animate-ping"></span>
+                  NFX Token (BEP-20): <strong class="text-emerald-400 landing-nfx-price">$9.0000</strong>
+                </span>
+              </div>
+            </header>
+
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-center my-4 z-20">
+              <div class="lg:col-span-3 space-y-3">
+                <h3 class="font-tech font-bold text-base tracking-wider uppercase text-slate-200 pl-1">Market Liquidity Stats</h3>
+                <div class="holo-card-cyan rounded-xl p-3.5">
+                  <p class="font-tech text-xs font-semibold text-slate-300">NFX/USDT 24h Volume:</p>
+                  <p class="font-mono font-extrabold text-lg sm:text-xl text-emerald-400 mt-0.5"><span id="landing-vol-24h">$1,420,850,900</span></p>
+                </div>
+                <div class="holo-card-cyan rounded-xl p-3.5">
+                  <p class="font-tech text-xs font-semibold text-slate-300">Global Liquidity Pool:</p>
+                  <p class="font-mono font-extrabold text-lg sm:text-xl text-emerald-400 mt-0.5"><span class="landing-tvl-short">$2.00B</span> <span class="text-[11px] font-normal text-slate-400">TVL</span></p>
+                </div>
+                <div class="holo-card-cyan rounded-xl p-3.5">
+                  <p class="font-tech text-xs font-semibold text-slate-300">Avg Transaction Speed:</p>
+                  <p class="font-mono font-extrabold text-lg sm:text-xl text-emerald-400 mt-0.5">&lt;2ms</p>
+                </div>
+                <div class="holo-card-cyan rounded-xl p-3.5">
+                  <p class="font-tech text-xs font-semibold text-slate-300">Secure Block Confirmation:</p>
+                  <p class="font-mono font-extrabold text-lg sm:text-xl text-emerald-400 mt-0.5">99.9%</p>
+                </div>
+              </div>
+
+              <div class="lg:col-span-6 flex flex-col items-center justify-center text-center space-y-5">
+                <h1 class="font-display font-black text-3xl sm:text-4xl lg:text-[42px] tracking-[0.14em] text-cyan-100 neon-cyan-text uppercase">
+                  WELCOME TO NFX
+                </h1>
+
+                <div class="orbital-stage relative w-64 h-64 sm:w-72 sm:h-72 flex items-center justify-center my-1">
+                  <div class="absolute inset-4 rounded-full bg-cyan-400/20 blur-2xl animate-pulse"></div>
+                  <div class="orbital-tilt-ring absolute inset-0 flex items-center justify-center pointer-events-none">
+                    <div class="w-64 h-64 sm:w-72 sm:h-72 rounded-full border-[3px] border-dashed border-amber-400/80 animate-spin-cw shadow-[0_0_24px_rgba(251,191,36,0.5)]"></div>
+                  </div>
+                  <div class="orbital-tilt-ring absolute inset-3 flex items-center justify-center pointer-events-none" style="transform: rotateX(64deg) rotateY(22deg);">
+                    <div class="w-56 h-56 sm:w-64 sm:h-64 rounded-full border-2 border-cyan-300/85 animate-spin-ccw shadow-[0_0_25px_rgba(0,242,254,0.65)]"></div>
+                  </div>
+                  <svg class="absolute inset-2 w-[calc(100%-16px)] h-[calc(100%-16px)] animate-spin-cw" viewBox="0 0 240 240" fill="none">
+                    <circle cx="120" cy="120" r="108" stroke="#00F2FE" stroke-width="2" stroke-dasharray="18 8 4 8" opacity="0.85"/>
+                    <circle cx="120" cy="120" r="96" stroke="#FBBF24" stroke-width="2.5" stroke-dasharray="45 15 10 15" opacity="0.9"/>
+                  </svg>
+                  <div class="relative z-10 w-32 h-32 sm:w-36 sm:h-36 rounded-full bg-gradient-to-b from-cyan-950/95 via-slate-950/95 to-cyan-950/95 border-2 border-cyan-300 flex flex-col items-center justify-center shadow-[0_0_40px_rgba(0,242,254,0.75)] animate-pulse-core">
+                    <span class="font-display font-black text-3xl sm:text-4xl tracking-widest text-white neon-cyan-text">NFX</span>
+                    <span class="font-mono text-[9px] uppercase tracking-widest text-amber-300 mt-1">BEP-20 CORE</span>
+                  </div>
+                </div>
+
+                <div class="flex items-center justify-center gap-3 sm:gap-4 pt-1">
+                  <span class="font-display font-bold text-xl sm:text-2xl text-cyan-400/80 animate-pulse">&laquo;</span>
+                  <button onclick="enterExchangeDashboard()" class="chamfer-btn px-10 sm:px-14 py-3.5 sm:py-4 bg-gradient-to-r from-cyan-500/35 via-cyan-400/50 to-cyan-500/35 hover:from-cyan-400 hover:via-sky-300 hover:to-emerald-300 text-white hover:text-slate-950 border-2 border-cyan-300 font-tech font-bold text-xl sm:text-2xl tracking-wider transition-all duration-300 animate-cta-pulse cursor-pointer">
+                    Get Started
+                  </button>
+                  <span class="font-display font-bold text-xl sm:text-2xl text-cyan-400/80 animate-pulse">&raquo;</span>
+                </div>
+              </div>
+
+              <div class="lg:col-span-3 space-y-3">
+                <h3 class="font-tech font-bold text-base tracking-wider uppercase text-slate-200 pl-1">Platform Features</h3>
+                <div class="holo-card-cyan rounded-xl p-3.5 flex items-center gap-3.5"><span class="font-tech font-bold text-base text-slate-100">High-Frequency Trade Engine</span></div>
+                <div class="holo-card-gold rounded-xl p-3.5 flex items-center gap-3.5"><span class="font-tech font-bold text-base text-amber-100">DeFi &amp; Automated Staking</span></div>
+                <div class="holo-card-cyan rounded-xl p-3.5 flex items-center gap-3.5"><span class="font-tech font-bold text-base text-slate-100">Secure Multi-Chain Bridge</span></div>
+                <div class="holo-card-cyan rounded-xl p-3.5 flex items-center gap-3.5"><span class="font-tech font-bold text-base text-slate-100">Advanced AI Analytics Pulse</span></div>
+              </div>
+            </div>
+
+            <footer class="border-t border-cyan-500/25 pt-2.5 flex items-center gap-3 overflow-hidden text-xs font-mono z-20">
+              <span class="text-slate-300 font-bold shrink-0">LIVE FEED:</span>
+              <div class="overflow-hidden whitespace-nowrap flex-1">
+                <div class="inline-block animate-marquee">
+                  <span class="mx-4 text-cyan-400">&rarr; NFX Token: <strong class="text-emerald-400">Ultra-High Liquidity ($2.00B+ TVL)</strong></span>
+                  <span class="mx-4 text-cyan-400">&rarr; Global Markets: <strong class="text-amber-300">250+ World Tokens Live Second-by-Second Prices</strong></span>
+                  <span class="mx-4 text-cyan-400">&rarr; NFT Marketplace: <strong class="text-purple-300">Invest from $5 Lowest Tier to Sovereign Vaults</strong></span>
+                </div>
+              </div>
+            </footer>
+          </section>
+
+          <div id="view-dashboard" class="hidden flex-1 flex flex-col justify-between">
+            <header class="bg-slate-950/85 border-b border-cyan-500/30 px-4 sm:px-6 py-3">
+              <div class="flex flex-wrap items-center justify-between gap-3">
+                <div class="flex items-center gap-3">
+                  <div onclick="switchMainTab('tab-pro-trading')" class="flex items-center gap-2 cursor-pointer">
+                    <span class="font-display font-black text-xl text-white neon-cyan-text">NFX</span>
+                    <div>
+                      <span class="font-tech font-bold text-sm text-cyan-200 block leading-none">NFX Trading Exchange</span>
+                      <span class="font-mono text-[10px] text-emerald-400">BEP-20 • <span class="nav-nfx-price">$9.0000</span></span>
+                    </div>
+                  </div>
+                </div>
+
+                <nav class="flex items-center gap-1.5 overflow-x-auto py-0.5">
+                  <button onclick="switchMainTab('tab-pro-trading')" id="btn-tab-pro-trading" class="main-tab-btn px-3.5 py-1.5 rounded-xl text-xs font-bold bg-cyan-500/25 text-cyan-200 border border-cyan-400/60 transition whitespace-nowrap cursor-pointer">Pro Trading</button>
+                  <button onclick="switchMainTab('tab-markets')" id="btn-tab-markets" class="main-tab-btn px-3.5 py-1.5 rounded-xl text-xs font-bold bg-slate-900/90 text-slate-300 border border-slate-800 hover:border-cyan-400/40 transition whitespace-nowrap cursor-pointer">Global Markets (250+)</button>
+                  <button onclick="switchMainTab('tab-swap')" id="btn-tab-swap" class="main-tab-btn px-3.5 py-1.5 rounded-xl text-xs font-bold bg-slate-900/90 text-amber-300 border border-slate-800 hover:border-amber-400/50 transition whitespace-nowrap cursor-pointer">NFX Swap (BEP-20)</button>
+                  <button onclick="switchMainTab('tab-nft')" id="btn-tab-nft" class="main-tab-btn px-3.5 py-1.5 rounded-xl text-xs font-bold bg-slate-900/90 text-purple-300 border border-slate-800 hover:border-purple-400/50 transition whitespace-nowrap cursor-pointer">NFT Marketplace</button>
+                  <button onclick="switchMainTab('tab-autotrading')" id="btn-tab-autotrading" class="main-tab-btn px-3.5 py-1.5 rounded-xl text-xs font-bold bg-slate-900/90 text-emerald-300 border border-slate-800 hover:border-emerald-400/50 transition whitespace-nowrap cursor-pointer">24h Auto-Trading</button>
+                  <button onclick="switchMainTab('tab-plans-team')" id="btn-tab-plans-team" class="main-tab-btn px-3.5 py-1.5 rounded-xl text-xs font-bold bg-slate-900/90 text-amber-300 border border-slate-800 hover:border-amber-400/50 transition whitespace-nowrap cursor-pointer">Plans &amp; 3-Level Team</button>
+                </nav>
+
+                <button onclick="openProfileModal('holdings')" class="px-3.5 py-2 rounded-xl bg-gradient-to-r from-cyan-500/25 to-blue-600/25 hover:from-cyan-400/35 hover:to-blue-500/35 border border-cyan-400/70 flex items-center gap-2.5 transition cursor-pointer">
+                  <div class="w-7 h-7 rounded-full bg-gradient-to-br from-cyan-300 to-emerald-400 text-slate-950 font-black text-xs flex items-center justify-center">
+                    <span id="nav-profile-avatar">G</span>
+                  </div>
+                  <div class="text-left">
+                    <span id="nav-profile-title" class="text-xs font-extrabold text-white block leading-tight">Profile</span>
+                    <span id="nav-profile-sub" class="text-[10px] font-mono text-cyan-300 block leading-tight">Create Account &amp; 2FA</span>
+                  </div>
+                </button>
+              </div>
+            </header>
+
+            <main class="p-4 sm:p-6 flex-1 space-y-5">
+
+              <!-- TAB 1: PRO TRADING -->
+              <div id="tab-pro-trading" class="main-tab-panel space-y-4">
+                <div class="cyber-panel rounded-2xl p-3.5 space-y-3">
+                  <div class="flex flex-wrap items-center justify-between gap-3">
+                    <div class="flex flex-wrap items-center gap-1.5" id="pair-selector-bar"></div>
+                    <div class="flex items-center gap-4 text-xs font-mono">
+                      <div>
+                        <span class="text-[10px] text-slate-400 block">Original Live Price</span>
+                        <span id="chart-live-price" class="font-extrabold text-sm text-emerald-400">$9.0000</span>
+                      </div>
+                      <div>
+                        <span class="text-[10px] text-slate-400 block">24h Change</span>
+                        <span id="chart-live-change" class="font-bold text-emerald-400">+14.80%</span>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- Touch / Tap / Hover Date, Time & Token Price Readout -->
+                <div id="pro-chart-touch-readout" class="cyber-panel rounded-xl px-4 py-2.5 border border-cyan-400/50 flex flex-wrap items-center justify-between gap-3 font-mono text-xs">
+                  <span class="text-cyan-300 font-bold">Touch / Tap / Hover Graph:</span>
+                  <span id="touch-point-date" class="text-white">Date: —</span>
+                  <span id="touch-point-time" class="text-amber-300">Time: —</span>
+                  <span id="touch-point-price" class="text-emerald-400 font-extrabold">Token Price: —</span>
+                </div>
+
+                <div class="cyber-panel rounded-2xl p-4 space-y-3">
+                  <div class="flex items-center justify-between border-b border-slate-800 pb-2">
+                    <span id="chart-pair-heading" class="font-bold text-sm text-white">NFX/USDT (BEP-20)</span>
+                    <div class="flex items-center gap-1">
+                      <button onclick="changeTimeframe('1s', this)" class="tf-pill px-2.5 py-1 rounded text-[11px] font-mono bg-cyan-500/25 text-cyan-300 font-bold cursor-pointer">1s</button>
+                      <button onclick="changeTimeframe('1m', this)" class="tf-pill px-2.5 py-1 rounded text-[11px] font-mono bg-slate-800 text-slate-400 cursor-pointer">1m</button>
+                      <button onclick="changeTimeframe('1h', this)" class="tf-pill px-2.5 py-1 rounded text-[11px] font-mono bg-slate-800 text-slate-400 cursor-pointer">1h</button>
+                      <button onclick="changeTimeframe('1d', this)" class="tf-pill px-2.5 py-1 rounded text-[11px] font-mono bg-slate-800 text-slate-400 cursor-pointer">1d</button>
+                    </div>
+                  </div>
+                  <div id="chart-container" class="w-full h-[320px] select-none">
+                    <canvas id="proChartCanvas" class="w-full h-full rounded-xl bg-slate-950/90 border border-slate-800 touch-none cursor-crosshair"></canvas>
+                  </div>
+                </div>
+              </div>
+
+              <!-- TAB 2: GLOBAL MARKETS -->
+              <div id="tab-markets" class="main-tab-panel hidden space-y-4">
+                <div class="cyber-panel rounded-2xl p-4 space-y-2.5">
+                  <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-2">
+                    <div>
+                      <span id="mkt-mini-pair-title" class="font-bold text-sm text-white">NFX/USDT</span>
+                      <span id="mkt-mini-pair-price" class="ml-2 font-mono font-extrabold text-xs text-emerald-400">$9.0000</span>
+                    </div>
+                    <span id="mkt-touch-info" class="font-mono text-[11px] text-cyan-300">Touch graph for Date, Time &amp; Price</span>
+                  </div>
+                  <div id="mkt-mini-chart-box" class="w-full h-[240px]">
+                    <canvas id="mktMiniCanvas" class="w-full h-full rounded-xl bg-slate-950/90 border border-slate-800 touch-none cursor-crosshair"></canvas>
+                  </div>
+                </div>
+                <div class="cyber-panel rounded-2xl p-4 overflow-x-auto max-h-[420px] overflow-y-auto">
+                  <table class="w-full text-left text-xs font-mono">
+                    <thead class="text-slate-400 border-b border-slate-800 sticky top-0 bg-slate-950 z-10">
+                      <tr><th class="py-3 px-3">#</th><th class="py-3 px-3">Token</th><th class="py-3 px-3">Live Price</th><th class="py-3 px-3">24h %</th><th class="py-3 px-3 text-right">Graph</th></tr>
+                    </thead>
+                    <tbody id="global-markets-tbody" class="divide-y divide-slate-800/60"></tbody>
+                  </table>
+                </div>
+              </div>
+
+              <!-- TAB 3: NFX SWAP -->
+              <div id="tab-swap" class="main-tab-panel hidden max-w-xl mx-auto">
+                <div class="cyber-panel rounded-3xl p-6 space-y-4 border-t-4 border-t-amber-400">
+                  <h2 class="text-lg font-black text-white">NFX Instant Token Swap (BEP-20)</h2>
+                  <div class="p-3.5 rounded-xl bg-slate-950 border border-slate-800 flex justify-between text-xs font-mono">
+                    <span class="text-slate-400">Your USDT:</span>
+                    <span class="text-emerald-400 font-bold ui-usdt-bal">$0.00</span>
+                  </div>
+                  <input type="number" id="main-swap-from-amt" value="100" min="1" oninput="recalcMainSwap()" class="w-full px-4 py-2.5 rounded-xl bg-slate-950 border border-slate-700 font-mono text-sm text-white" />
+                  <div class="p-3.5 rounded-xl bg-slate-950 border border-slate-800 flex justify-between text-xs font-mono">
+                    <span class="text-slate-400">Receive NFX:</span>
+                    <span id="main-swap-to-amt" class="text-cyan-300 font-bold">11.1111</span>
+                  </div>
+                  <button onclick="executeMainSwap()" class="w-full py-3 rounded-xl bg-gradient-to-r from-amber-400 to-cyan-400 text-slate-950 font-black text-xs uppercase cursor-pointer">Swap Now</button>
+                </div>
+              </div>
+
+              <!-- TAB 4: NFT MARKETPLACE WITH UNIQUE IMAGES -->
+              <div id="tab-nft" class="main-tab-panel hidden space-y-5">
+                <div class="cyber-panel rounded-2xl p-4 flex flex-wrap items-center justify-between gap-4 border-l-4 border-l-purple-500">
+                  <div>
+                    <h2 class="text-lg font-black text-white">NFX Unified NFT Marketplace</h2>
+                    <p id="nft-active-range-label" class="text-xs font-mono text-cyan-300 mt-0.5">Showing: All Price Tiers ($5.00 – $25,000.00+ USDT)</p>
+                  </div>
+                  <div class="flex flex-wrap items-center gap-3">
+                    <select id="nft-tier-select" onchange="setNftTierFilter(this.value)" class="px-3.5 py-2 rounded-xl bg-slate-950 border border-cyan-400/60 text-xs font-bold text-cyan-200 cursor-pointer">
+                      <option value="ALL">All Tiers ($5 – $25,000+)</option>
+                      <option value="LOWEST">Lowest Price ($5 - $49)</option>
+                      <option value="MEDIUM">Medium Price ($50 - $499)</option>
+                      <option value="STANDARD">Standard NFT Price ($500 - $2,499)</option>
+                      <option value="HIGHEST">Highest Price ($2,500 - $25,000+)</option>
+                    </select>
+                    <span class="px-3 py-2 rounded-xl bg-slate-900 border border-purple-500/40 font-mono text-xs">
+                      Owned: <strong id="nft-owned-badge" class="text-purple-300">0 NFTs</strong>
+                    </span>
+                  </div>
+                </div>
+
+                <div id="nft-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4"></div>
+              </div>
+
+              <!-- TAB 5: 24H AUTO-TRADING -->
+              <div id="tab-autotrading" class="main-tab-panel hidden">
+                <div class="cyber-panel rounded-2xl p-6 space-y-4 border-t-4 border-t-emerald-400">
+                  <h2 class="text-lg font-black text-white">24-Hour Company Auto-Trading Vault</h2>
+                  <p class="text-xs text-slate-400">Invested Capital: <strong id="auto-cap-val" class="text-white">$0.00</strong> • Profit: <strong id="auto-profit-val" class="text-emerald-400">+$0.00</strong></p>
+                </div>
+              </div>
+
+              <!-- TAB 6: PLANS & 3-LEVEL TEAM -->
+              <div id="tab-plans-team" class="main-tab-panel hidden space-y-4">
+                <div class="cyber-panel rounded-2xl p-5 border-l-4 border-l-amber-400">
+                  <h2 class="text-lg font-black text-white">NFX Fixed Validity Plans &amp; 3-Level Team</h2>
+                  <p class="text-xs text-slate-400 mt-1">Level 1 (Direct 5%) • Level 2 (2%) • Level 3 (1%)</p>
+                </div>
+              </div>
+
+            </main>
+          </div>
+        </div>
+
+        <!-- PORTAL B: ADMIN MASTER PORTAL (?portal=admin or Ctrl+Shift+A) -->
+        <div id="portal-admin-root" class="hidden flex-1 flex flex-col justify-between">
+          <section id="admin-login-screen" class="flex-1 flex flex-col items-center justify-center p-6 sm:p-10 text-center space-y-6">
+            <div class="w-20 h-20 rounded-2xl bg-rose-500/15 border-2 border-rose-400/70 flex items-center justify-center shadow-[0_0_30px_rgba(244,63,94,0.45)]">
+              <span class="font-display font-black text-2xl text-rose-300">NFX</span>
+            </div>
+            <div>
+              <span class="px-3 py-1 rounded-full bg-rose-500/20 border border-rose-400/50 text-rose-300 font-mono text-xs font-bold uppercase tracking-widest">
+                Isolated Sovereign Control Node
+              </span>
+              <h1 class="font-display font-black text-3xl sm:text-4xl text-white mt-3 tracking-wider">ADMIN MASTER PORTAL</h1>
+              <p class="text-xs text-slate-400 max-w-md mx-auto mt-1.5">Click Get Started and enter your authorized Admin Master Username to unlock exchange governance.</p>
+            </div>
+
+            <div id="admin-gate-step1">
+              <button onclick="document.getElementById('admin-gate-step1').classList.add('hidden'); document.getElementById('admin-gate-step2').classList.remove('hidden');" class="chamfer-btn px-12 py-4 bg-gradient-to-r from-rose-500 via-amber-500 to-rose-500 text-slate-950 font-tech font-black text-xl tracking-wider uppercase cursor-pointer shadow-[0_0_25px_rgba(244,63,94,0.6)]">
+                Get Started
+              </button>
+            </div>
+
+            <form id="admin-gate-step2" onsubmit="submitAdminMasterLogin(event)" class="hidden max-w-sm w-full cyber-panel border border-rose-500/50 rounded-2xl p-6 space-y-4 text-left">
+              <div>
+                <label class="block text-xs font-bold text-rose-300 mb-1.5">Admin Master Username</label>
+                <input type="text" id="admin-username-inp" required placeholder="Enter Admin Master Username (e.g. NFX_MASTER)" class="w-full px-4 py-3 rounded-xl bg-slate-950 border border-rose-500/50 font-mono text-sm text-white focus:outline-none" />
+              </div>
+              <button type="submit" class="w-full py-3.5 rounded-xl bg-gradient-to-r from-rose-500 to-amber-500 text-slate-950 font-black text-xs uppercase tracking-wider cursor-pointer">
+                Enter Admin Master Dashboard
+              </button>
+            </form>
+          </section>
+
+          <section id="admin-dashboard-screen" class="hidden flex-1 flex flex-col justify-between">
+            <header class="bg-slate-950/90 border-b border-rose-500/40 px-6 py-4 flex flex-wrap items-center justify-between gap-4">
+              <div>
+                <span class="px-2.5 py-0.5 rounded bg-rose-500/20 text-rose-300 text-[10px] font-bold uppercase tracking-widest">ADMIN MASTER CONTROL CENTER</span>
+                <h2 class="text-lg font-black text-white mt-0.5">Logged in as: <span id="admin-logged-name" class="text-rose-300 font-mono">NFX_MASTER</span></h2>
+              </div>
+              <div class="flex flex-wrap items-center gap-3 font-mono">
+                <div class="px-3.5 py-2 rounded-xl bg-slate-900 border border-amber-500/40">
+                  <span class="text-[10px] text-amber-300 block">Gas Fee Treasury Wallet</span>
+                  <span id="admin-gas-treasury-val" class="text-sm font-black text-amber-400">0.0000 BNB ($0.00)</span>
+                </div>
+                <div class="px-3.5 py-2 rounded-xl bg-slate-900 border border-cyan-500/40">
+                  <span class="text-[10px] text-cyan-300 block">NFX Liquidity TVL</span>
+                  <span class="text-sm font-black text-cyan-300 nav-tvl-full">$2,000,000,000</span>
+                </div>
+                <button onclick="exitAdminPortal()" class="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-xs font-sans font-bold text-slate-200 cursor-pointer">
+                  Exit Admin View
+                </button>
+              </div>
+            </header>
+
+            <div class="p-6 space-y-6">
+              <div class="cyber-panel rounded-2xl p-5 border border-rose-500/40 space-y-3">
+                <h3 class="text-base font-extrabold text-white">1. Member Withdrawal Requests &amp; Approval Audit</h3>
+                <div class="overflow-x-auto rounded-xl border border-slate-800">
+                  <table class="w-full text-left text-xs font-mono">
+                    <thead class="bg-slate-900 text-slate-400">
+                      <tr>
+                        <th class="py-3 px-3">Req ID</th><th class="py-3 px-3">Member &amp; UID</th><th class="py-3 px-3">Amount</th><th class="py-3 px-3">Destination</th><th class="py-3 px-3">Status</th><th class="py-3 px-3">Note / Reason</th><th class="py-3 px-3 text-right">Action</th>
+                      </tr>
+                    </thead>
+                    <tbody id="admin-withdraw-tbody" class="divide-y divide-slate-800/70 bg-slate-950/70"></tbody>
+                  </table>
+                </div>
+              </div>
+
+              <div class="cyber-panel rounded-2xl p-5 border border-emerald-500/35 space-y-3">
+                <h3 class="text-base font-extrabold text-white">2. Member Deposit Verification Queue</h3>
+                <div class="overflow-x-auto rounded-xl border border-slate-800">
+                  <table class="w-full text-left text-xs font-mono">
+                    <thead class="bg-slate-900 text-slate-400">
+                      <tr>
+                        <th class="py-3 px-3">Member &amp; UID</th><th class="py-3 px-3">Wallet</th><th class="py-3 px-3">Amount &amp; Chain</th><th class="py-3 px-3">Tx Hash</th><th class="py-3 px-3">Status</th><th class="py-3 px-3 text-right">Verify</th>
+                      </tr>
+                    </thead>
+                    <tbody id="admin-deposit-tbody" class="divide-y divide-slate-800/70 bg-slate-950/70"></tbody>
+                  </table>
+                </div>
+              </div>
+
+              <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+                <div class="lg:col-span-7 cyber-panel rounded-2xl p-5 border border-amber-500/35 space-y-2.5">
+                  <h3 class="text-base font-extrabold text-amber-300">3. Swap Gas Fee Treasury Ledger</h3>
+                  <p class="text-[11px] font-mono text-cyan-300">Treasury Address: 0xNFX_MASTER_TREASURY_999884201</p>
+                  <div class="overflow-x-auto max-h-44 overflow-y-auto">
+                    <table class="w-full text-left text-xs font-mono">
+                      <thead class="text-slate-400 border-b border-slate-800"><tr><th class="py-2">Time</th><th class="py-2">UID</th><th class="py-2">Swap</th><th class="py-2 text-right">Gas Collected</th></tr></thead>
+                      <tbody id="admin-gas-log-tbody" class="divide-y divide-slate-800/60">
+                        <tr><td colspan="4" class="py-4 text-center text-slate-500 font-sans">No swap gas fees collected yet.</td></tr>
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+
+                <div class="lg:col-span-5 cyber-panel rounded-2xl p-5 border border-cyan-500/35 space-y-3.5">
+                  <h3 class="text-base font-extrabold text-cyan-300">4. Token Liquidity &amp; Price Control</h3>
+                  <div class="grid grid-cols-3 gap-2 font-mono">
+                    <button onclick="adminInjectLiquidity(100000000)" class="py-2 rounded-xl bg-cyan-500/20 border border-cyan-400/50 text-cyan-200 font-bold text-xs cursor-pointer">+$100M</button>
+                    <button onclick="adminInjectLiquidity(500000000)" class="py-2 rounded-xl bg-cyan-500/20 border border-cyan-400/50 text-cyan-200 font-bold text-xs cursor-pointer">+$500M</button>
+                    <button onclick="adminInjectLiquidity(2000000000)" class="py-2 rounded-xl bg-emerald-500/20 border border-emerald-400/50 text-emerald-300 font-bold text-xs cursor-pointer">+$2.0B</button>
+                  </div>
+                  <div class="flex gap-2">
+                    <input type="number" step="0.01" id="admin-price-inp" value="9.00" class="flex-1 px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 font-mono text-xs text-white" />
+                    <button onclick="adminUpdateTokenPrice()" class="px-4 py-2 rounded-xl bg-emerald-400 text-slate-950 font-black text-xs uppercase cursor-pointer">Set NFX Price</button>
+                  </div>
+                  <div class="space-y-1.5 pt-2 border-t border-slate-800">
+                    <label class="block text-[10px] font-bold uppercase text-amber-300">Member Deposit Address (Syncs to All Members)</label>
+                    <div class="flex gap-2">
+                      <input type="text" id="admin-vault-addr-inp" value="0x9F8c42B91eD04A8c771B920E7E4A6B2000884920" class="flex-1 px-3 py-2 rounded-xl bg-slate-950 border border-amber-500/40 font-mono text-[11px] text-amber-200" />
+                      <button onclick="adminUpdateVaultAddress()" class="px-3.5 py-2 rounded-xl bg-amber-400 text-slate-950 font-black text-[11px] uppercase cursor-pointer shrink-0">Save Address</button>
+                    </div>
+                  </div>
+                  <div class="flex items-center justify-between pt-2 border-t border-slate-800 text-xs">
+                    <span class="text-slate-400">24h Auto-Trade Outcome:</span>
+                    <button id="admin-cycle-mode-btn" onclick="toggleAdminCycleMode()" class="px-3 py-1 rounded-lg bg-emerald-500/20 border border-emerald-400 text-emerald-300 font-bold cursor-pointer">Profitable (+3.5%)</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </section>
+        </div>
+
+      </div>
+    </div>
+  </div>
+
+  <!-- PROFILE MODAL -->
+  <div id="profile-modal" class="hidden fixed inset-0 z-[150] bg-slate-950/85 backdrop-blur-md flex items-center justify-center p-4">
+    <div class="max-w-md w-full cyber-panel border-2 border-cyan-400/50 rounded-3xl p-6 space-y-4">
+      <div class="flex items-center justify-between border-b border-slate-800 pb-3">
+        <h3 class="text-base font-black text-white">NFX Wallet &amp; Balances</h3>
+        <button onclick="document.getElementById('profile-modal').classList.add('hidden')" class="text-slate-400 hover:text-white cursor-pointer">✕</button>
+      </div>
+      <div class="space-y-2 font-mono text-xs">
+        <div class="p-3 rounded-xl bg-slate-950 border border-slate-800 flex justify-between"><span class="text-slate-400">USDT:</span><strong class="text-emerald-400 ui-usdt-bal">$0.00</strong></div>
+        <div class="p-3 rounded-xl bg-slate-950 border border-slate-800 flex justify-between"><span class="text-slate-400">NFX:</span><strong class="text-cyan-300 ui-nfx-bal">0.0000 NFX</strong></div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const state = {
+      portal: 'member',
+      selectedPair: 'NFX/USDT',
+      timeframe: '1s',
+      nftTierFilter: 'ALL',
+      user: { usdtBalance: 0.00, nfxBalance: 0.00 },
+      token: { price: 9.0000, tvl: 2000000000, vol24h: 1420850900, vaultAddress: '0x9F8c42B91eD04A8c771B920E7E4A6B2000884920' },
+      markets: {
+        'NFX/USDT': { name: 'NFX Token', chain: 'BEP-20', price: 9.0000, change: 14.80, vol: 1420850900 },
+        'BTC/USDT': { name: 'Bitcoin', chain: 'Global', price: 96420.50, change: 3.15, vol: 38420000000 },
+        'ETH/USDT': { name: 'Ethereum', chain: 'Global', price: 3680.10, change: 4.20, vol: 19200000000 },
+        'BNB/USDT': { name: 'BNB', chain: 'BEP-20', price: 685.40, change: 2.85, vol: 2850000000 }
+      },
+      withdrawals: [
+        { id: 'WD-77104', memberId: 'NFX-550192', username: 'SajibVIP', asset: 'USDT', amount: 320.00, destination: '0x94B218E09C4410A77F', timestamp: '09:12:44 AM', status: 'Pending Review', reason: 'Awaiting settlement review', isCurrentUser: false }
+      ],
+      deposits: [
+        { id: 'DEP-90112', memberId: 'NFX-550192', username: 'SajibVIP', wallet: 'SafePal', asset: 'USDT', chain: 'BNB Smart Chain (BEP-20)', amount: 1000.00, txHash: '0x88b4c910e4a77219f03c4d12', status: 'Pending Verification', isCurrentUser: false }
+      ],
+      gasTreasury: { bnb: 0.0000, usd: 0.00, logs: [] },
+      autoTrading: { capital: 0.00, profit: 0.00, profitableMode: true, secLeft: 86399 },
+      nfts: [
+        { id: 101, name: 'NFX Starter Spark #01', market: 'NFX Vault', tier: 'LOWEST', price: 5, style: 'WARRIOR' },
+        { id: 102, name: 'Cyber Nano Chip #14', market: 'NFX Vault', tier: 'LOWEST', price: 15, style: 'DRAGON' },
+        { id: 103, name: 'BEP-20 Pioneer Badge #88', market: 'OpenSea', tier: 'LOWEST', price: 35, style: 'WARRIOR' },
+        { id: 201, name: 'Quantum Node Miner #42', market: 'NFX Vault', tier: 'MEDIUM', price: 120, style: 'DRAGON' },
+        { id: 202, name: 'Neon Samurai Avatar #09', market: 'Blur', tier: 'MEDIUM', price: 340, style: 'WARRIOR' },
+        { id: 301, name: 'NFX Standard Genesis Pass', market: 'NFX Vault', tier: 'STANDARD', price: 650, style: 'DRAGON' },
+        { id: 302, name: 'CyberPunk Sovereign #884', market: 'OpenSea / Blur', tier: 'STANDARD', price: 1450, style: 'WARRIOR' },
+        { id: 401, name: 'NFX Citadel Prime Land #01', market: 'NFX Metaverse', tier: 'HIGHEST', price: 4800, style: 'DRAGON' },
+        { id: 402, name: 'Sovereign Dragon Vault #01', market: 'Magic Eden', tier: 'HIGHEST', price: 12500, style: 'DRAGON' }
+      ],
+      ownedNfts: []
+    };
+
+    function notify(title, msg, type = 'success') {
+      const box = document.getElementById('toast-container');
+      const el = document.createElement('div');
+      const ring = type === 'success' ? 'border-emerald-400' : 'border-rose-400';
+      el.className = `pointer-events-auto cyber-panel border-l-4 ${ring} rounded-xl p-3.5 shadow-2xl`;
+      el.innerHTML = `<h4 class="text-xs font-extrabold text-white">${title}</h4><p class="text-[11px] text-slate-300 mt-0.5">${msg}</p>`;
+      box.appendChild(el);
+      setTimeout(() => el.remove(), 3500);
+    }
+
+    function formatPriceSmart(p) {
+      if (p >= 100) return '$' + p.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+      if (p >= 1) return '$' + p.toFixed(4);
+      return '$' + p.toFixed(6);
+    }
+
+    function enterExchangeDashboard() {
+      document.getElementById('view-landing').classList.add('hidden');
+      document.getElementById('view-dashboard').classList.remove('hidden');
+      renderPairButtons();
+      buildCandles(state.markets[state.selectedPair].price);
+      initCanvas();
+      renderMarketsTable();
+      renderNftGrid();
+      syncUI();
+    }
+
+    function switchMainTab(tabId) {
+      document.querySelectorAll('.main-tab-panel').forEach(p => p.classList.add('hidden'));
+      document.getElementById(tabId).classList.remove('hidden');
+      document.querySelectorAll('.main-tab-btn').forEach(b => {
+        b.classList.remove('bg-cyan-500/25', 'text-cyan-200', 'border-cyan-400/60');
+        b.classList.add('bg-slate-900/90', 'border-slate-800');
+      });
+      const active = document.getElementById(`btn-${tabId}`);
+      if (active) {
+        active.classList.remove('bg-slate-900/90', 'border-slate-800');
+        active.classList.add('bg-cyan-500/25', 'text-cyan-200', 'border-cyan-400/60');
+      }
+      if (tabId === 'tab-pro-trading') setTimeout(resizeCanvas, 40);
+      if (tabId === 'tab-markets') setTimeout(() => { renderMarketsTable(); drawMarketMiniChart(); }, 40);
+      if (tabId === 'tab-nft') renderNftGrid();
+    }
+
+    function openProfileModal() {
+      document.getElementById('profile-modal').classList.remove('hidden');
+      syncUI();
+    }
+
+    function recalcMainSwap() {
+      const amt = parseFloat(document.getElementById('main-swap-from-amt')?.value) || 0;
+      const toEl = document.getElementById('main-swap-to-amt');
+      if (toEl) toEl.value = (amt / state.token.price).toFixed(4);
+    }
+
+    function executeMainSwap() {
+      const amt = parseFloat(document.getElementById('main-swap-from-amt')?.value) || 0;
+      if (amt <= 0 || amt > state.user.usdtBalance) return notify('Insufficient USDT', 'Deposit USDT first.', 'error');
+      state.user.usdtBalance -= amt;
+      state.user.nfxBalance += (amt / state.token.price);
+      syncUI();
+      notify('Swap Executed', `Received ${(amt / state.token.price).toFixed(4)} NFX.`);
+    }
+
+    function getDistinctNftImage(n, idx) {
+      const seed = Number(n.id || 100) + Number(idx || 0) * 19;
+      const isDragon = (n.style === 'DRAGON') || (seed % 2 === 1);
+      const hueA = isDragon ? '#FBBF24' : '#00F2FE';
+      const hueB = isDragon ? '#10B981' : '#A855F7';
+      const bg1 = isDragon ? '#1A1105' : '#061326';
+      const bg2 = isDragon ? '#3A1D07' : '#190B33';
+
+      const svg = isDragon
+        ? `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 240">
+             <defs>
+               <linearGradient id="g${seed}" x1="0" y1="0" x2="1" y2="1">
+                 <stop offset="0%" stop-color="${bg1}"/>
+                 <stop offset="100%" stop-color="${bg2}"/>
+               </linearGradient>
+             </defs>
+             <rect width="400" height="240" fill="url(#g${seed})"/>
+             <circle cx="200" cy="120" r="78" fill="none" stroke="${hueA}" stroke-width="3" stroke-dasharray="10 6"/>
+             <circle cx="200" cy="120" r="56" fill="${hueA}" opacity="0.16"/>
+             <path d="M135 150 Q165 75 200 105 Q235 65 268 148 Q232 132 200 162 Q168 132 135 150 Z" fill="${hueA}" stroke="#FFFBEB" stroke-width="2.5"/>
+             <circle cx="182" cy="116" r="6" fill="${hueB}"/>
+             <circle cx="218" cy="116" r="6" fill="${hueB}"/>
+             <text x="200" y="214" text-anchor="middle" fill="#FDE68A" font-family="Orbitron, sans-serif" font-weight="800" font-size="16">NFX VAULT #${n.id}</text>
+           </svg>`
+        : `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 240">
+             <defs>
+               <linearGradient id="g${seed}" x1="0" y1="0" x2="1" y2="1">
+                 <stop offset="0%" stop-color="${bg1}"/>
+                 <stop offset="100%" stop-color="${bg2}"/>
+               </linearGradient>
+             </defs>
+             <rect width="400" height="240" fill="url(#g${seed})"/>
+             <polygon points="200,32 276,120 200,208 124,120" fill="none" stroke="${hueA}" stroke-width="3"/>
+             <circle cx="200" cy="112" r="34" fill="${hueB}" opacity="0.28" stroke="${hueA}" stroke-width="2.5"/>
+             <rect x="174" y="102" width="52" height="14" rx="7" fill="#041322" stroke="${hueA}" stroke-width="2"/>
+             <circle cx="188" cy="109" r="4" fill="${hueA}"/>
+             <circle cx="212" cy="109" r="4" fill="${hueB}"/>
+             <path d="M152 178 Q200 144 248 178" fill="none" stroke="${hueA}" stroke-width="4" stroke-linecap="round"/>
+             <text x="200" y="222" text-anchor="middle" fill="#67E8F9" font-family="Orbitron, sans-serif" font-weight="800" font-size="16">CYBER UNIT #${n.id}</text>
+           </svg>`;
+
+      return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+    }
+
+    function setNftTierFilter(tier) {
+      state.nftTierFilter = tier;
+      const sel = document.getElementById('nft-tier-select');
+      if (sel) sel.value = tier;
+      renderNftGrid();
+    }
+
+    function renderNftGrid() {
+      const gridEl = document.getElementById('nft-grid');
+      if (!gridEl) return;
+      const filtered = state.nftTierFilter === 'ALL'
+        ? state.nfts
+        : state.nfts.filter(n => n.tier === state.nftTierFilter);
+
+      gridEl.innerHTML = filtered.map((n, idx) => {
+        const imgSrc = getDistinctNftImage(n, idx);
+        return `
+          <div class="cyber-panel rounded-2xl overflow-hidden flex flex-col justify-between border border-slate-800 hover:border-purple-400/60 transition">
+            <div class="relative h-40 w-full bg-slate-950 overflow-hidden">
+              <img src="${imgSrc}" alt="${n.name || 'NFT Collectible'}" loading="lazy" class="w-full h-full object-cover" />
+              <div class="absolute inset-0 bg-gradient-to-t from-slate-950/85 via-transparent to-slate-950/45 p-3 flex flex-col justify-between pointer-events-none">
+                <div class="flex items-center justify-between">
+                  <span class="px-2 py-0.5 rounded bg-slate-950/80 text-[10px] font-bold text-white">${n.market || 'NFX Vault'}</span>
+                  <span class="px-2 py-0.5 rounded bg-slate-950/80 text-[10px] font-mono text-cyan-300">${n.tier || 'NFT'}</span>
+                </div>
+                <span class="font-display font-black text-white text-xs">#${n.id}</span>
+              </div>
+            </div>
+            <div class="p-4 space-y-2.5">
+              <h4 class="font-bold text-sm text-white">${n.name}</h4>
+              <div class="flex justify-between font-mono text-xs">
+                <span class="text-slate-400">Invest Price</span>
+                <span class="text-emerald-400 font-extrabold">$${Number(n.price || 0).toLocaleString()} USDT</span>
+              </div>
+              <button onclick="buyNftItem(${n.id})" class="w-full py-2 rounded-xl bg-purple-500/25 hover:bg-purple-500 text-purple-200 hover:text-white border border-purple-400/50 font-bold text-xs cursor-pointer">
+                Buy NFT ($${Number(n.price || 0).toLocaleString()})
+              </button>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function buyNftItem(id) {
+      const item = state.nfts.find(x => x.id === id);
+      if (!item || state.user.usdtBalance < item.price) return notify('Insufficient USDT', `Need $${item.price} USDT.`, 'error');
+      state.user.usdtBalance -= item.price;
+      state.ownedNfts.push(item);
+      document.getElementById('nft-owned-badge').textContent = `${state.ownedNfts.length} NFTs`;
+      syncUI();
+      notify('NFT Purchased!', `Purchased ${item.name} for $${item.price} USDT.`);
+    }
+
+    function renderMarketsTable() {
+      const tbody = document.getElementById('global-markets-tbody');
+      if (!tbody) return;
+      const entries = Object.entries(state.markets);
+      tbody.innerHTML = entries.map(([pair, info], idx) => `
+        <tr class="hover:bg-cyan-500/5">
+          <td class="py-2.5 px-3 text-slate-500">${idx + 1}</td>
+          <td class="py-2.5 px-3 font-bold text-white">${pair}</td>
+          <td class="py-2.5 px-3 font-bold text-emerald-400">${formatPriceSmart(info.price)}</td>
+          <td class="py-2.5 px-3 ${info.change >= 0 ? 'text-emerald-400' : 'text-rose-400'}">${info.change >= 0 ? '+' : ''}${info.change.toFixed(2)}%</td>
+          <td class="py-2.5 px-3 text-right"><button onclick="selectPair('${pair}'); switchMainTab('tab-pro-trading');" class="px-2.5 py-1 rounded bg-emerald-500/20 text-emerald-300 text-[11px] font-bold cursor-pointer">Graph</button></td>
+        </tr>
+      `).join('');
+    }
+
+    let candleData = [];
+    let inspectedIndex = null;
+
+    function formatDateTimeParts(tsMs) {
+      const dt = new Date(tsMs || Date.now());
+      const dateStr = dt.toLocaleDateString('en-GB', { year: 'numeric', month: 'short', day: '2-digit' });
+      const timeStr = dt.toLocaleTimeString('en-US', { hour12: true, hour: '2-digit', minute: '2-digit', second: '2-digit' });
+      return { dateStr, timeStr };
+    }
+
+    function buildCandles(base) {
+      candleData = [];
+      let cur = base * 0.96;
+      const now = Date.now();
+      const stepMs = state.timeframe === '1s' ? 1000 : state.timeframe === '1m' ? 60000 : state.timeframe === '1h' ? 3600000 : 86400000;
+      for (let i = 0; i < 42; i++) {
+        const vol = base * 0.012;
+        const o = cur;
+        const c = i === 41 ? base : Math.max(0.000001, o + (Math.random() - 0.47) * vol);
+        const ts = now - (41 - i) * stepMs;
+        candleData.push({ o, c, h: Math.max(o, c) + Math.random() * vol * 0.4, l: Math.min(o, c) - Math.random() * vol * 0.4, ts });
+        cur = c;
+      }
+      inspectedIndex = candleData.length - 1;
+      updateTouchReadout(candleData[inspectedIndex]);
+    }
+
+    function updateTouchReadout(pt) {
+      if (!pt) return;
+      const { dateStr, timeStr } = formatDateTimeParts(pt.ts);
+      const priceVal = formatPriceSmart(pt.c);
+      const dEl = document.getElementById('touch-point-date');
+      const tEl = document.getElementById('touch-point-time');
+      const pEl = document.getElementById('touch-point-price');
+      const mEl = document.getElementById('mkt-touch-info');
+      if (dEl) dEl.textContent = `Date: ${dateStr}`;
+      if (tEl) tEl.textContent = `Time: ${timeStr}`;
+      if (pEl) pEl.textContent = `Token Price: ${priceVal}`;
+      if (mEl) mEl.textContent = `${dateStr} • ${timeStr} • ${priceVal}`;
+    }
+
+    function attachChartTouchHandlers(canvas) {
+      if (!canvas || canvas.dataset.touchBound === '1') return;
+      canvas.dataset.touchBound = '1';
+
+      const pickCandleAtClientX = (clientX) => {
+        if (!candleData.length) return;
+        const rect = canvas.getBoundingClientRect();
+        const scaleX = canvas.width / Math.max(1, rect.width);
+        const cx = (clientX - rect.left) * scaleX;
+        const step = (canvas.width - 75) / candleData.length;
+        const rawIdx = Math.floor((cx - 14) / Math.max(1, step));
+        const idx = Math.max(0, Math.min(candleData.length - 1, rawIdx));
+        inspectedIndex = idx;
+        updateTouchReadout(candleData[idx]);
+        drawChart(canvas);
+      };
+
+      canvas.addEventListener('pointerdown', (e) => pickCandleAtClientX(e.clientX));
+      canvas.addEventListener('pointermove', (e) => {
+        if (e.buttons === 1 || e.pointerType === 'mouse' || e.pointerType === 'touch') {
+          pickCandleAtClientX(e.clientX);
+        }
+      });
+      canvas.addEventListener('touchstart', (e) => {
+        if (e.touches && e.touches[0]) pickCandleAtClientX(e.touches[0].clientX);
+      }, { passive: true });
+      canvas.addEventListener('touchmove', (e) => {
+        if (e.touches && e.touches[0]) pickCandleAtClientX(e.touches[0].clientX);
+      }, { passive: true });
+    }
+
+    function renderPairButtons() {
+      const bar = document.getElementById('pair-selector-bar');
+      if (!bar) return;
+      bar.innerHTML = Object.keys(state.markets).map(p => `
+        <button onclick="selectPair('${p}')" class="px-3 py-1.5 rounded-xl text-xs font-bold cursor-pointer ${p === state.selectedPair ? 'bg-cyan-500/25 text-cyan-200 border border-cyan-400' : 'bg-slate-900 text-slate-300 border border-slate-800'}">${p}</button>
+      `).join('');
+    }
+
+    function selectPair(p) {
+      state.selectedPair = p;
+      renderPairButtons();
+      const info = state.markets[p];
+      document.getElementById('chart-pair-heading').textContent = `${p} (${info.chain})`;
+      document.getElementById('chart-live-price').textContent = formatPriceSmart(info.price);
+      document.getElementById('chart-live-change').textContent = `${info.change >= 0 ? '+' : ''}${info.change.toFixed(2)}%`;
+      buildCandles(info.price);
+      resizeCanvas();
+    }
+
+    function changeTimeframe(tf, btn) {
+      state.timeframe = tf;
+      document.querySelectorAll('.tf-pill').forEach(b => { b.classList.remove('bg-cyan-500/25', 'text-cyan-300', 'font-bold'); b.classList.add('bg-slate-800', 'text-slate-400'); });
+      btn.classList.remove('bg-slate-800', 'text-slate-400'); btn.classList.add('bg-cyan-500/25', 'text-cyan-300', 'font-bold');
+      buildCandles(state.markets[state.selectedPair].price);
+      resizeCanvas();
+    }
+
+    function initCanvas() {
+      if (!candleData.length) buildCandles(state.markets[state.selectedPair].price);
+      resizeCanvas();
+      window.addEventListener('resize', resizeCanvas);
+    }
+
+    function resizeCanvas() {
+      const c = document.getElementById('proChartCanvas');
+      const box = document.getElementById('chart-container');
+      if (!c || !box) return;
+      c.width = Math.max(300, box.clientWidth);
+      c.height = Math.max(200, box.clientHeight);
+      attachChartTouchHandlers(c);
+      drawChart(c);
+    }
+
+    function drawMarketMiniChart() {
+      const c = document.getElementById('mktMiniCanvas');
+      const box = document.getElementById('mkt-mini-chart-box');
+      if (!c || !box || box.clientWidth === 0) return;
+      c.width = box.clientWidth;
+      c.height = box.clientHeight;
+      attachChartTouchHandlers(c);
+      drawChart(c);
+    }
+
+    function drawChart(c) {
+      const ctx = c.getContext('2d');
+      const w = c.width, h = c.height;
+      ctx.clearRect(0, 0, w, h);
+      if (!candleData.length) return;
+      let min = Infinity, max = -Infinity;
+      candleData.forEach(d => { if (d.l < min) min = d.l; if (d.h > max) max = d.h; });
+      const rng = (max - min) || 1;
+      const toY = v => 18 + (h - 36) - ((v - min) / rng) * (h - 36);
+      const step = (w - 75) / candleData.length;
+      const bw = Math.max(3, step * 0.6);
+
+      candleData.forEach((d, i) => {
+        const x = 14 + i * step + step / 2;
+        const col = d.c >= d.o ? '#10b981' : '#f43f5e';
+        ctx.strokeStyle = col;
+        ctx.beginPath(); ctx.moveTo(x, toY(d.h)); ctx.lineTo(x, toY(d.l)); ctx.stroke();
+        ctx.fillStyle = col;
+        ctx.fillRect(x - bw / 2, Math.min(toY(d.o), toY(d.c)), bw, Math.max(2, Math.abs(toY(d.c) - toY(d.o))));
+      });
+
+      if (inspectedIndex !== null && candleData[inspectedIndex]) {
+        const sel = candleData[inspectedIndex];
+        const sx = 14 + inspectedIndex * step + step / 2;
+        const sy = toY(sel.c);
+        ctx.strokeStyle = '#fbbf24';
+        ctx.setLineDash([3, 3]);
+        ctx.beginPath(); ctx.moveTo(sx, 12); ctx.lineTo(sx, h - 12); ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.fillStyle = '#fbbf24';
+        ctx.beginPath(); ctx.arc(sx, sy, 4.5, 0, Math.PI * 2); ctx.fill();
+      }
+    }
+
+    function syncUI() {
+      document.querySelectorAll('.landing-nfx-price, .nav-nfx-price').forEach(e => e.textContent = formatPriceSmart(state.markets['NFX/USDT'].price));
+      document.querySelectorAll('.ui-usdt-bal').forEach(e => e.textContent = '$' + state.user.usdtBalance.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
+      document.querySelectorAll('.ui-nfx-bal').forEach(e => e.textContent = `${state.user.nfxBalance.toFixed(4)} NFX`);
+    }
+
+    // Admin Master Portal Functions
+    function activateAdminPortal() {
+      state.portal = 'admin';
+      document.getElementById('portal-member-root').classList.add('hidden');
+      document.getElementById('portal-admin-root').classList.remove('hidden');
+    }
+
+    function exitAdminPortal() {
+      state.portal = 'member';
+      document.getElementById('portal-admin-root').classList.add('hidden');
+      document.getElementById('portal-member-root').classList.remove('hidden');
+    }
+
+    document.addEventListener('keydown', (e) => {
+      if (e.ctrlKey && e.shiftKey && (e.key === 'A' || e.key === 'a')) {
+        e.preventDefault();
+        if (state.portal === 'admin') exitAdminPortal();
+        else activateAdminPortal();
+      }
+    });
+
+    function submitAdminMasterLogin(e) {
+      e.preventDefault();
+      const uname = document.getElementById('admin-username-inp').value.trim();
+      if (!uname) return;
+      document.getElementById('admin-logged-name').textContent = uname;
+      document.getElementById('admin-login-screen').classList.add('hidden');
+      document.getElementById('admin-dashboard-screen').classList.remove('hidden');
+      renderAdminTables();
+      syncUI();
+      notify('Admin Master Authenticated', `Welcome ${uname}. Full exchange governance active.`);
+    }
+
+    function renderAdminTables() {
+      const wdTbody = document.getElementById('admin-withdraw-tbody');
+      if (wdTbody) {
+        wdTbody.innerHTML = state.withdrawals.map(w => {
+          const isPending = w.status === 'Pending Review';
+          const isApproved = w.status === 'Successful';
+          return `
+            <tr class="${isPending ? 'bg-rose-500/5' : ''}">
+              <td class="py-3 px-3"><strong class="text-white">${w.id}</strong><span class="block text-[10px] text-slate-400">${w.timestamp}</span></td>
+              <td class="py-3 px-3"><strong class="text-white">@${w.username}</strong><span class="block text-[10px] text-cyan-300">${w.memberId}</span></td>
+              <td class="py-3 px-3 font-bold text-amber-300">${w.amount.toLocaleString()} ${w.asset}</td>
+              <td class="py-3 px-3 text-[11px] text-slate-300">${w.destination}</td>
+              <td class="py-3 px-3"><span class="px-2 py-0.5 rounded text-[10px] font-bold ${isApproved ? 'bg-emerald-500/20 text-emerald-300' : isPending ? 'bg-amber-500/20 text-amber-300' : 'bg-rose-500/20 text-rose-300'}">${w.status}</span></td>
+              <td class="py-3 px-3 text-[11px] text-slate-300 max-w-[180px] truncate">${w.reason}</td>
+              <td class="py-3 px-3 text-right whitespace-nowrap">
+                ${isPending ? `
+                  <button onclick="adminApproveWithdrawal('${w.id}')" class="px-3 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-[11px] cursor-pointer">Approve</button>
+                  <button onclick="adminRejectWithdrawalSimple('${w.id}')" class="px-3 py-1.5 rounded-lg bg-rose-500 hover:bg-rose-400 text-white font-bold text-[11px] ml-1 cursor-pointer">Reject</button>
+                ` : `<span class="text-slate-500 text-[11px]">Settled</span>`}
+              </td>
+            </tr>
+          `;
+        }).join('');
+      }
+
+      const depTbody = document.getElementById('admin-deposit-tbody');
+      if (depTbody) {
+        depTbody.innerHTML = state.deposits.map(d => {
+          const isPending = d.status === 'Pending Verification';
+          return `
+            <tr>
+              <td class="py-3 px-3"><strong class="text-white">@${d.username}</strong> <span class="text-cyan-300">(${d.memberId})</span></td>
+              <td class="py-3 px-3 text-amber-300 font-bold">${d.wallet}</td>
+              <td class="py-3 px-3 text-emerald-400 font-bold">${d.amount.toLocaleString()} ${d.asset} <span class="block text-[10px] text-slate-400">${d.chain}</span></td>
+              <td class="py-3 px-3 text-[11px] text-slate-300">${d.txHash}</td>
+              <td class="py-3 px-3"><span class="px-2 py-0.5 rounded text-[10px] font-bold ${isPending ? 'bg-amber-500/20 text-amber-300' : 'bg-emerald-500/20 text-emerald-300'}">${d.status}</span></td>
+              <td class="py-3 px-3 text-right">
+                ${isPending ? `<button onclick="adminVerifyDeposit('${d.id}')" class="px-3 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-[11px] cursor-pointer">Verify &amp; Credit</button>` : `<span class="text-slate-500 text-[11px]">Verified ✓</span>`}
+              </td>
+            </tr>
+          `;
+        }).join('');
+      }
+
+      const gasValEl = document.getElementById('admin-gas-treasury-val');
+      if (gasValEl) {
+        gasValEl.textContent = `${state.gasTreasury.bnb.toFixed(4)} BNB ($${state.gasTreasury.usd.toFixed(2)})`;
+      }
+    }
+
+    function adminApproveWithdrawal(id) {
+      const req = state.withdrawals.find(w => w.id === id);
+      if (!req) return;
+      req.status = 'Successful';
+      req.reason = 'Approved & Settled';
+      renderAdminTables();
+      notify('Withdrawal Approved!', `${id} marked Successful.`);
+    }
+
+    function adminRejectWithdrawalSimple(id) {
+      const req = state.withdrawals.find(w => w.id === id);
+      if (!req) return;
+      req.status = 'Withdrawal Failed / Rejected';
+      req.reason = 'Rejected by security review';
+      renderAdminTables();
+      notify('Withdrawal Rejected', `${id} rejected.`, 'error');
+    }
+
+    function adminVerifyDeposit(id) {
+      const dep = state.deposits.find(d => d.id === id);
+      if (!dep || dep.status !== 'Pending Verification') return;
+      dep.status = 'Verified';
+      renderAdminTables();
+      notify('Deposit Verified!', `Verified ${dep.amount} ${dep.asset}.`);
+    }
+
+    function adminInjectLiquidity(amt) {
+      state.token.tvl += amt;
+      state.token.vol24h += Math.round(amt * 0.08);
+      syncUI();
+      notify('Liquidity Injected!', `Added +$${(amt/1e6).toFixed(0)}M to NFX Liquidity Pool.`);
+    }
+
+    function adminUpdateTokenPrice() {
+      const p = parseFloat(document.getElementById('admin-price-inp').value);
+      if (!isNaN(p) && p > 0) {
+        state.token.price = p;
+        state.markets['NFX/USDT'].price = p;
+        syncUI();
+        notify('NFX Price Updated', `NFX Token set to $${p.toFixed(4)}.`);
+      }
+    }
+
+    function adminUpdateVaultAddress() {
+      const addr = (document.getElementById('admin-vault-addr-inp')?.value || '').trim();
+      if (!addr || addr.length < 10) return;
+      state.token.vaultAddress = addr;
+      notify('Deposit Address Updated!', `Saved: ${addr}`);
+    }
+
+    function toggleAdminCycleMode() {
+      state.autoTrading.profitableMode = !state.autoTrading.profitableMode;
+      document.getElementById('admin-cycle-mode-btn').textContent = state.autoTrading.profitableMode ? 'Profitable (+3.5%)' : 'No Profit (0.00%)';
+    }
+
+    window.addEventListener('DOMContentLoaded', () => {
+      const params = new URLSearchParams(window.location.search);
+      if (params.get('portal') === 'admin') {
+        activateAdminPortal();
+      }
+    });
+
+    setInterval(() => {
+      const m = state.markets[state.selectedPair];
+      if (!m) return;
+      const pct = ((Math.random() - 0.48) * 0.002);
+      m.price = Math.max(0.0001, m.price * (1 + pct));
+      const cEl = document.getElementById('chart-live-price');
+      if (cEl) cEl.textContent = formatPriceSmart(m.price);
+      if (candleData.length) {
+        candleData.shift();
+        candleData.push({ o: candleData[candleData.length - 1].c, c: m.price, h: m.price * 1.001, l: m.price * 0.999, ts: Date.now() });
+        if (inspectedIndex === candleData.length - 1) updateTouchReadout(candleData[inspectedIndex]);
+        const c = document.getElementById('proChartCanvas');
+        if (c && !document.getElementById('tab-pro-trading').classList.contains('hidden')) drawChart(c);
+      }
+      syncUI();
+    }, 1000);
+  </script>
+
+<script>
+(function() {
+  function generateUniqueHalfPortraitArt(index, tierKey, titleText) {
+    const h = ((index * 2654435761) ^ (tierKey.charCodeAt(0) * 1597334677)) >>> 0;
+    const archType = index % 5; // 0: Cyber Man Face, 1: Golden Dragon Face, 2: Neon Ape/Beast Half, 3: Visor Hacker Half, 4: Crystal/Mecha Half
+
+    const bgPalettes = [
+      ["#090D16", "#162447", "#00F2FE"],
+      ["#1A0B08", "#3B140C", "#FBBF24"],
+      ["#071A14", "#0E3B2E", "#10B981"],
+      ["#160926", "#311254", "#E879F9"],
+      ["#1F1306", "#45270A", "#FB923C"],
+      ["#061826", "#0C3554", "#38BDF8"]
+    ];
+    const skinPalettes = [
+      "#F3C6A5", "#D99B72", "#8D5524", "#C68642", "#FDE2C4", "#5C3824", "#FBBF24", "#34D399"
+    ];
+    const accentPalettes = [
+      "#00F2FE", "#FBBF24", "#F43F5E", "#A855F7", "#10B981", "#38BDF8", "#FB7185", "#FACC15"
+    ];
+
+    const [bgA, bgB, rimCol] = bgPalettes[h % bgPalettes.length];
+    const skinCol = skinPalettes[(h >>> 4) % skinPalettes.length];
+    const acc1 = accentPalettes[(h >>> 8) % accentPalettes.length];
+    const acc2 = accentPalettes[(h >>> 12) % accentPalettes.length];
+    const gradId = `nftg_${tierKey}_${index}_${h % 9999}`;
+
+    let characterSvg = "";
+
+    if (archType === 0) {
+      // Half-body Cyber Man / Street Portrait with unique eyewear & collar
+      const hairStyle = index % 3;
+      const hairEl = hairStyle === 0
+        ? `<path d="M126 112 Q200 44 274 112 L270 132 Q200 84 130 132 Z" fill="${acc1}"/>`
+        : hairStyle === 1
+        ? `<path d="M130 116 L152 62 L200 86 L248 62 L270 116 Z" fill="${acc2}"/>`
+        : `<rect x="132" y="72" width="136" height="44" rx="20" fill="${acc1}"/>`;
+
+      characterSvg = `
+        <path d="M86 300 Q112 222 200 222 Q288 222 314 300 Z" fill="#0F172A" stroke="${acc1}" stroke-width="4"/>
+        <path d="M148 226 L200 288 L252 226" fill="none" stroke="${acc2}" stroke-width="5"/>
+        <rect x="176" y="192" width="48" height="36" rx="12" fill="${skinCol}" stroke="#090D16" stroke-width="3.5"/>
+        <rect x="134" y="92" width="132" height="128" rx="56" fill="${skinCol}" stroke="#090D16" stroke-width="4.5"/>
+        ${hairEl}
+        <rect x="142" y="128" width="52" height="28" rx="8" fill="#090D16" stroke="${acc1}" stroke-width="3"/>
+        <rect x="206" y="128" width="52" height="28" rx="8" fill="#090D16" stroke="${acc1}" stroke-width="3"/>
+        <line x1="194" y1="142" x2="206" y2="142" stroke="${acc2}" stroke-width="4"/>
+        <path d="M174 186 Q200 202 226 186" fill="none" stroke="#090D16" stroke-width="4" stroke-linecap="round"/>
+      `;
+    } else if (archType === 1) {
+      // Half-body Golden / Cyber Dragon Face & Horns
+      characterSvg = `
+        <path d="M126 106 L74 48 L142 84 Z" fill="${acc1}" stroke="#FDE68A" stroke-width="2.5"/>
+        <path d="M274 106 L326 48 L258 84 Z" fill="${acc1}" stroke="#FDE68A" stroke-width="2.5"/>
+        <path d="M92 300 Q124 226 200 226 Q276 226 308 300 Z" fill="#111827" stroke="${acc2}" stroke-width="4"/>
+        <polygon points="200,82 256,124 238,208 162,208 144,124" fill="${acc1}" stroke="#FEF08A" stroke-width="4"/>
+        <polygon points="160,132 190,142 184,158 156,148" fill="${acc2}"/>
+        <polygon points="240,132 210,142 216,158 244,148" fill="${acc2}"/>
+        <path d="M168 186 L200 172 L232 186 L218 202 L182 202 Z" fill="#090D16" stroke="${acc2}" stroke-width="2.5"/>
+      `;
+    } else if (archType === 2) {
+      // Half-body NFT Beast / Ape Face with unique cap & visor
+      characterSvg = `
+        <path d="M84 300 Q114 224 200 224 Q286 224 316 300 Z" fill="${acc2}" stroke="#090D16" stroke-width="4.5"/>
+        <circle cx="122" cy="156" r="26" fill="${acc1}" stroke="#090D16" stroke-width="4"/>
+        <circle cx="278" cy="156" r="26" fill="${acc1}" stroke="#090D16" stroke-width="4"/>
+        <rect x="132" y="94" width="136" height="132" rx="58" fill="${acc1}" stroke="#090D16" stroke-width="4.5"/>
+        <ellipse cx="200" cy="184" rx="40" ry="30" fill="#FEF3C7" stroke="#090D16" stroke-width="3.5"/>
+        <circle cx="172" cy="144" r="16" fill="#090D16" stroke="${acc2}" stroke-width="3"/>
+        <circle cx="228" cy="144" r="16" fill="#090D16" stroke="${acc2}" stroke-width="3"/>
+        <circle cx="172" cy="144" r="5" fill="${acc2}"/>
+        <circle cx="228" cy="144" r="5" fill="${acc2}"/>
+        <path d="M174 192 Q200 212 226 192" fill="none" stroke="#090D16" stroke-width="4" stroke-linecap="round"/>
+        <path d="M134 108 Q200 54 266 108 Z" fill="${acc2}" stroke="#090D16" stroke-width="4"/>
+      `;
+    } else if (archType === 3) {
+      // Half-body Neon Samurai / Cyber Agent Face
+      characterSvg = `
+        <path d="M88 300 Q116 224 200 224 Q284 224 312 300 Z" fill="#0B1324" stroke="${acc2}" stroke-width="4"/>
+        <path d="M126 106 Q200 52 274 106 L266 206 Q200 232 134 206 Z" fill="${skinCol}" stroke="#090D16" stroke-width="4.5"/>
+        <path d="M124 104 L200 66 L276 104 L260 116 L200 88 L140 116 Z" fill="${acc1}" stroke="#090D16" stroke-width="3.5"/>
+        <rect x="144" y="132" width="112" height="22" rx="6" fill="#090D16" stroke="${acc2}" stroke-width="3"/>
+        <line x1="154" y1="143" x2="190" y2="143" stroke="${acc2}" stroke-width="3.5"/>
+        <line x1="210" y1="143" x2="246" y2="143" stroke="${acc2}" stroke-width="3.5"/>
+        <path d="M178 188 L222 188" stroke="#090D16" stroke-width="4" stroke-linecap="round"/>
+      `;
+    } else {
+      // Auto-Generated Abstract / Holographic Face Emblem Half
+      const rotDeg = (index * 23) % 90;
+      characterSvg = `
+        <path d="M88 300 Q120 228 200 228 Q280 228 312 300 Z" fill="#0A1628" stroke="${acc1}" stroke-width="4"/>
+        <circle cx="200" cy="148" r="66" fill="#071120" stroke="${acc1}" stroke-width="4"/>
+        <g transform="rotate(${rotDeg} 200 148)">
+          <polygon points="200,88 252,148 200,208 148,148" fill="none" stroke="${acc2}" stroke-width="3.5"/>
+        </g>
+        <circle cx="176" cy="142" r="9" fill="${acc1}"/>
+        <circle cx="224" cy="142" r="9" fill="${acc2}"/>
+        <rect x="172" y="168" width="56" height="12" rx="6" fill="${acc1}" opacity="0.85"/>
+      `;
+    }
+
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300">
+      <defs>
+        <linearGradient id="${gradId}" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stop-color="${bgA}"/>
+          <stop offset="100%" stop-color="${bgB}"/>
+        </linearGradient>
+      </defs>
+      <rect width="400" height="300" fill="url(#${gradId})"/>
+      <circle cx="200" cy="150" r="118" fill="none" stroke="${rimCol}" stroke-width="1.5" stroke-dasharray="6 6" opacity="0.45"/>
+      ${characterSvg}
+    </svg>`;
+
+    return "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
+  }
+
+  function buildEightyDistinctNfts() {
+    const tierSpecs = [
+      {
+        tier: "LOWEST",
+        label: "Lowest",
+        prices: [5, 7, 9, 11, 13, 15, 17, 19, 21, 24, 27, 30, 33, 36, 39, 41, 43, 45, 47, 49],
+        markets: ["NFX Vault", "OpenSea", "Blur", "Magic Eden"],
+        subjects: ["Cyber Face", "Nano Ape", "Neon Striker", "Pixel Mask", "Pulse Bot", "Vanguard Face"]
+      },
+      {
+        tier: "MEDIUM",
+        label: "Medium",
+        prices: [55, 75, 95, 115, 135, 155, 180, 205, 230, 255, 280, 310, 340, 370, 395, 420, 445, 465, 480, 495],
+        markets: ["NFX Vault", "OpenSea", "Blur", "NFX Metaverse"],
+        subjects: ["Dragon Fang", "Cyber Lord", "Golden Ape", "Katana Face", "Quantum Mask", "Void Striker"]
+      },
+      {
+        tier: "STANDARD",
+        label: "Standard",
+        prices: [550, 650, 750, 850, 950, 1050, 1150, 1250, 1350, 1450, 1550, 1680, 1800, 1920, 2040, 2150, 2240, 2320, 2400, 2480],
+        markets: ["NFX Vault", "OpenSea / Blur", "Magic Eden", "NFX Metaverse"],
+        subjects: ["Genesis Dragon", "Sovereign Face", "Titan Ape", "Ronin Visor", "Astra Core", "Mecha Sovereign"]
+      },
+      {
+        tier: "HIGHEST",
+        label: "Highest",
+        prices: [2600, 3200, 3800, 4500, 5200, 6000, 6800, 7600, 8500, 9500, 10500, 11800, 13200, 14600, 16200, 17800, 19500, 21200, 23000, 24800],
+        markets: ["NFX Metaverse", "Magic Eden", "NFX Vault", "OpenSea VIP"],
+        subjects: ["Elder Dragon", "Apex Sovereign", "Omega Ape", "Imperial Visor", "Celestial Core", "Phantom Dragon"]
+      }
+    ];
+
+    const all80 = [];
+    tierSpecs.forEach((spec, tIdx) => {
+      for (let i = 0; i < 20; i++) {
+        const idNum = (tIdx + 1) * 100 + (i + 1);
+        const subj = spec.subjects[i % spec.subjects.length];
+        const mkt = spec.markets[i % spec.markets.length];
+        const price = spec.prices[i];
+        const name = `${subj} ${spec.label} #${String(i + 1).padStart(2, "0")}`;
+        all80.push({
+          id: idNum,
+          name,
+          market: mkt,
+          tier: spec.tier,
+          price,
+          image: generateUniqueHalfPortraitArt(tIdx * 20 + i, spec.tier, name)
+        });
+      }
+    });
+    return all80;
+  }
+
+  // Upgrade NFT catalog to 20 unique NFTs & 20 distinct prices per price tier (80 total) while keeping buy/profit/wallet logic intact
+  window.addEventListener("DOMContentLoaded", () => {
+    if (typeof state !== "undefined") {
+      const existingOwnedIds = new Set((state.ownedNfts || []).map(x => Number(x.id)));
+      const catalog80 = buildEightyDistinctNfts();
+      state.nfts = catalog80;
+
+      // Ensure any already-owned NFTs retain their unique image & price
+      if (Array.isArray(state.ownedNfts)) {
+        state.ownedNfts.forEach((owned, idx) => {
+          const match = catalog80.find(c => Number(c.id) === Number(owned.id));
+          if (match) {
+            owned.image = match.image;
+            owned.name = match.name;
+          } else if (!owned.image) {
+            owned.image = generateUniqueHalfPortraitArt(90 + idx, owned.tier || "STANDARD", owned.name || "NFT");
+          }
+        });
+      }
+
+      if (typeof window.renderNftGrid === "function") {
+        window.renderNftGrid();
+      }
+    }
+  });
+})();
+</script>
+
+</body>
+</html>
