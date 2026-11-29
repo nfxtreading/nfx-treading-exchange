@@ -11863,5 +11863,1538 @@
   });
 })();
 </script>
+<script>
+(function() {
+  function normU(v) {
+    return String(v || "").trim().replace(/^@/, "").toUpperCase();
+  }
+  function normN(v) {
+    return String(v || "").trim().replace(/^@/, "").toLowerCase();
+  }
+
+  function findMemberObj(uidOrName) {
+    const qU = normU(uidOrName);
+    const qL = normN(uidOrName);
+    if (!qU && !qL) return null;
+    if (typeof state !== "undefined" && state.user) {
+      if (normU(state.user.memberId) === qU || normN(state.user.username) === qL) {
+        return { ...state.user };
+      }
+    }
+    try {
+      const d = localStorage.getItem(`nfx_account_${qU}`);
+      if (d) return JSON.parse(d);
+    } catch (_) {}
+    try {
+      for (let i = 0; i < localStorage.length; i++) {
+        const k = localStorage.key(i);
+        if (k && (k.startsWith("nfx_account_") || k.startsWith("nfx_user_"))) {
+          const obj = JSON.parse(localStorage.getItem(k) || "{}");
+          if (normU(obj.memberId || obj.uid) === qU || normN(obj.username) === qL) return obj;
+        }
+      }
+    } catch (_) {}
+    return null;
+  }
+
+  function saveMemberObj(obj) {
+    if (!obj) return;
+    const uid = normU(obj.memberId || obj.uid);
+    if (!uid) return;
+    obj.memberId = uid;
+    obj.uid = uid;
+    obj.registered = true;
+    try {
+      localStorage.setItem(`nfx_account_${uid}`, JSON.stringify(obj));
+      if (obj.username) localStorage.setItem(`nfx_user_${normN(obj.username)}`, JSON.stringify(obj));
+    } catch (_) {}
+    if (typeof state !== "undefined" && state.user && normU(state.user.memberId) === uid) {
+      Object.assign(state.user, obj);
+    }
+  }
+
+  // Deposit submission stays Pending Verification until Admin approves or rejects
+  window.openDepositGateway = function(e) {
+    if (e && e.preventDefault) e.preventDefault();
+    if (typeof state === "undefined") return;
+    if (!state.user.connectedWallet) {
+      if (typeof notify === "function") notify("Connect Crypto Wallet First", "Select a crypto wallet first.", "error");
+      if (typeof switchProfSub === "function") switchProfSub("connect");
+      return;
+    }
+    const pwdEl = document.getElementById("dep-pwd");
+    if (pwdEl && state.user.password && pwdEl.value !== state.user.password) {
+      if (typeof notify === "function") notify("Incorrect Password", "Enter your account password.", "error");
+      return;
+    }
+
+    const asset = (document.getElementById("dep-coin")?.value || "USDT").toUpperCase();
+    const chain = document.getElementById("dep-net")?.value || "BNB Smart Chain (BEP-20)";
+    const amount = parseFloat(document.getElementById("dep-val")?.value);
+    if (isNaN(amount) || amount <= 0) {
+      if (typeof notify === "function") notify("Invalid Amount", "Enter a valid deposit amount.", "error");
+      return;
+    }
+
+    const toAddr = (typeof window.getActiveChainDepositAddress === "function")
+      ? window.getActiveChainDepositAddress(chain)
+      : ((state.token && state.token.vaultAddress) || "0x9F8c42B91eD04A8c771B920E7E4A6B2000884920");
+    const fromAddr = state.user.extAddress || "";
+    const txHash = "0x" + Array.from({ length: 32 }, () => Math.floor(Math.random() * 16).toString(16)).join("");
+    const uid = normU(state.user.memberId) || "NFX-GUEST";
+    const uname = state.user.username || "Member";
+
+    state.deposits = Array.isArray(state.deposits) ? state.deposits : [];
+    state.deposits.unshift({
+      id: "DEP-" + Math.floor(10000 + Math.random() * 90000),
+      memberId: uid,
+      username: uname,
+      wallet: state.user.connectedWallet,
+      fromWallet: fromAddr,
+      depositAddress: toAddr,
+      asset,
+      chain,
+      amount,
+      txHash,
+      status: "Pending Verification",
+      createdAt: new Date().toLocaleString(),
+      isCurrentUser: true
+    });
+
+    if (typeof persistSharedState === "function") persistSharedState();
+    if (typeof window.syncPlatformSettingsToCloud === "function") window.syncPlatformSettingsToCloud();
+    renderDepositQueueAndHistory();
+    if (typeof notify === "function") {
+      notify("Deposit Request Submitted", `${amount} ${asset} is Pending Verification in Admin Queue & Deposit History.`);
+    }
+  };
+
+  window.adminApproveDepositRequest = function(id) {
+    if (typeof state === "undefined") return;
+    const dep = (state.deposits || []).find(d => d.id === id);
+    if (!dep) return;
+
+    const txInp = document.getElementById(`adm-dep-tx-inp-${id}`);
+    if (txInp && txInp.value.trim()) dep.txHash = txInp.value.trim();
+    dep.status = "Verified";
+    dep.verifiedAt = new Date().toLocaleString();
+
+    const uid = normU(dep.memberId);
+    const amt = Number(dep.amount || 0);
+    const sym = String(dep.asset || "USDT").toUpperCase();
+    let mem = findMemberObj(uid) || {
+      registered: true,
+      memberId: uid,
+      uid,
+      username: dep.username || uid,
+      extAddress: dep.fromWallet || "",
+      usdtBalance: 0,
+      bnbBalance: 0,
+      nfxBalance: 0
+    };
+    if (sym === "BNB") mem.bnbBalance = +(Number(mem.bnbBalance || 0) + amt).toFixed(4);
+    else mem.usdtBalance = +(Number(mem.usdtBalance || 0) + amt).toFixed(2);
+    saveMemberObj(mem);
+
+    if (typeof persistSharedState === "function") persistSharedState();
+    if (typeof window.syncPlatformSettingsToCloud === "function") window.syncPlatformSettingsToCloud();
+    if (typeof window.syncExchangeUserToCloud === "function") window.syncExchangeUserToCloud();
+    renderDepositQueueAndHistory();
+    if (typeof syncUI === "function") syncUI();
+    if (typeof notify === "function") notify("Deposit Approved!", `${amt.toFixed(2)} ${sym} credited to ${uid} wallet.`);
+  };
+
+  window.adminRejectDepositRequest = function(id) {
+    if (typeof state === "undefined") return;
+    const dep = (state.deposits || []).find(d => d.id === id);
+    if (!dep) return;
+    dep.status = "Rejected";
+    dep.verifiedAt = new Date().toLocaleString();
+    if (typeof persistSharedState === "function") persistSharedState();
+    if (typeof window.syncPlatformSettingsToCloud === "function") window.syncPlatformSettingsToCloud();
+    renderDepositQueueAndHistory();
+    if (typeof notify === "function") notify("Deposit Rejected", `${id} marked Rejected.`, "error");
+  };
+
+  // Withdrawal request with 7% deduction + Admin From Address & Tx Hash boxes + Approval/Rejection
+  window.submitMemberWithdrawal = function(e) {
+    if (e && e.preventDefault) e.preventDefault();
+    if (typeof state === "undefined") return;
+    const pwdEl = document.getElementById("wd-pwd");
+    if (pwdEl && state.user.password && pwdEl.value !== state.user.password) {
+      if (typeof notify === "function") notify("Incorrect Password", "Enter your exact account password.", "error");
+      return;
+    }
+
+    const asset = (document.getElementById("wd-coin")?.value || "USDT").toUpperCase();
+    const amount = parseFloat(document.getElementById("wd-val")?.value);
+    const destination = (document.getElementById("wd-dest")?.value || "").trim();
+    if (isNaN(amount) || amount <= 0 || !destination) {
+      if (typeof notify === "function") notify("Invalid Withdrawal", "Enter amount and destination address.", "error");
+      return;
+    }
+    if (asset === "USDT" && amount > Number(state.user.usdtBalance || 0)) return notify("Insufficient USDT", "Not enough USDT balance.", "error");
+    if (asset === "NFX" && amount > Number(state.user.nfxBalance || 0)) return notify("Insufficient NFX", "Not enough NFX balance.", "error");
+    if (asset === "BNB" && amount > Number(state.user.bnbBalance || 0)) return notify("Insufficient BNB", "Not enough BNB balance.", "error");
+
+    if (asset === "USDT") state.user.usdtBalance = +(Number(state.user.usdtBalance) - amount).toFixed(2);
+    if (asset === "NFX") state.user.nfxBalance = +(Number(state.user.nfxBalance) - amount).toFixed(4);
+    if (asset === "BNB") state.user.bnbBalance = +(Number(state.user.bnbBalance) - amount).toFixed(4);
+
+    const feePct = 7;
+    const feeAmount = +(amount * (feePct / 100)).toFixed(4);
+    const netReceive = +(amount - feeAmount).toFixed(4);
+    const uid = normU(state.user.memberId) || "NFX-GUEST";
+    const uname = state.user.username || "Member";
+
+    state.withdrawals = Array.isArray(state.withdrawals) ? state.withdrawals : [];
+    state.withdrawals.unshift({
+      id: "WD-" + Math.floor(10000 + Math.random() * 90000),
+      memberId: uid,
+      username: uname,
+      asset,
+      amount,
+      feePct,
+      feeAmount,
+      netReceive,
+      destination,
+      adminFromAddress: "",
+      txHash: "",
+      timestamp: new Date().toLocaleString(),
+      status: "Pending Review",
+      reason: `Withdrew ${amount} ${asset} • 7% Fee (-${feeAmount}) • Receives ${netReceive} ${asset}`,
+      isCurrentUser: true
+    });
+
+    saveMemberObj({ ...state.user });
+    if (typeof persistSharedState === "function") persistSharedState();
+    if (typeof window.syncPlatformSettingsToCloud === "function") window.syncPlatformSettingsToCloud();
+    if (typeof window.syncExchangeUserToCloud === "function") window.syncExchangeUserToCloud();
+    renderWithdrawalQueueAndHistory();
+    if (typeof syncUI === "function") syncUI();
+    if (typeof notify === "function") notify("Withdrawal Request Sent", `${amount} ${asset} submitted • After 7% fee: ${netReceive} ${asset}.`);
+  };
+
+  window.adminApproveWithdrawalRequest = function(id) {
+    if (typeof state === "undefined") return;
+    const req = (state.withdrawals || []).find(w => w.id === id);
+    if (!req) return;
+
+    const fromInp = document.getElementById(`adm-wd-from-inp-${id}`);
+    const txInp = document.getElementById(`adm-wd-tx-inp-${id}`);
+    const fromAddr = (fromInp?.value || req.adminFromAddress || (state.token && state.token.vaultAddress) || "").trim();
+    const txCode = (txInp?.value || req.txHash || "").trim();
+
+    const amt = Number(req.amount || 0);
+    const feeAmt = req.feeAmount !== undefined ? Number(req.feeAmount) : +(amt * 0.07).toFixed(4);
+    const netAmt = req.netReceive !== undefined ? Number(req.netReceive) : +(amt - feeAmt).toFixed(4);
+
+    req.adminFromAddress = fromAddr;
+    req.txHash = txCode || ("0x" + Array.from({ length: 32 }, () => Math.floor(Math.random() * 16).toString(16)).join(""));
+    req.feeAmount = feeAmt;
+    req.netReceive = netAmt;
+    req.status = "Successful";
+    req.settledAt = new Date().toLocaleString();
+    req.reason = `Successful • Credited ${netAmt.toFixed(2)} ${req.asset} (after 7% fee) • Tx: ${req.txHash}`;
+
+    if (typeof persistSharedState === "function") persistSharedState();
+    if (typeof window.syncPlatformSettingsToCloud === "function") window.syncPlatformSettingsToCloud();
+    renderWithdrawalQueueAndHistory();
+    if (typeof notify === "function") notify("Withdrawal Approved!", `${id} Successful • ${netAmt.toFixed(2)} ${req.asset} sent.`);
+  };
+
+  function renderDepositQueueAndHistory() {
+    if (typeof state === "undefined") return;
+    const depTbody = document.getElementById("admin-deposit-tbody");
+    const deps = state.deposits || [];
+    if (depTbody) {
+      depTbody.innerHTML = !deps.length
+        ? `<tr><td colspan="6" class="py-4 text-center text-slate-500 font-sans">No deposit requests yet.</td></tr>`
+        : deps.map(d => {
+            const isPending = d.status === "Pending Verification" || d.status === "Pending";
+            const dtStr = d.createdAt || d.timestamp || "";
+            const fromAddr = d.fromWallet || d.extAddress || "";
+            const toAddr = d.depositAddress || (state.token && state.token.vaultAddress) || "";
+            return `
+              <tr>
+                <td class="py-3 px-3 align-top">
+                  <strong class="text-white">@${d.username || "Member"}</strong>
+                  <span class="text-cyan-300 block text-[10px]">${d.memberId || ""}</span>
+                  ${dtStr ? `<span class="text-slate-400 block text-[10px]">${dtStr}</span>` : ""}
+                </td>
+                <td class="py-3 px-3 align-top text-[10px] space-y-0.5">
+                  <div class="text-amber-300 font-bold">${d.wallet || "Wallet"}</div>
+                  ${fromAddr ? `<div class="text-slate-400 truncate max-w-[165px]">From: ${fromAddr}</div>` : ""}
+                  ${toAddr ? `<div class="text-cyan-300 truncate max-w-[165px]">To: ${toAddr}</div>` : ""}
+                </td>
+                <td class="py-3 px-3 align-top text-emerald-400 font-bold">
+                  ${Number(d.amount || 0).toLocaleString()} ${d.asset || "USDT"}
+                  <span class="block text-[10px] text-slate-400">${d.chain || "BEP-20"}</span>
+                </td>
+                <td class="py-3 px-3 align-top text-[11px] min-w-[160px]">
+                  ${isPending
+                    ? `<input type="text" id="adm-dep-tx-inp-${d.id}" value="${d.txHash || ""}" placeholder="Transaction Hash" class="w-full px-2 py-1 rounded bg-slate-900 border border-cyan-500/40 text-[10px] text-cyan-200" />`
+                    : `<span class="text-slate-300 break-all">${d.txHash || "—"}</span>`}
+                </td>
+                <td class="py-3 px-3 align-top">
+                  <span class="px-2 py-0.5 rounded text-[10px] font-bold ${d.status === 'Verified' ? 'bg-emerald-500/20 text-emerald-300' : d.status === 'Rejected' ? 'bg-rose-500/20 text-rose-300' : 'bg-amber-500/20 text-amber-300'}">${d.status || "Pending Verification"}</span>
+                </td>
+                <td class="py-3 px-3 align-top text-right whitespace-nowrap space-x-1">
+                  ${isPending ? `
+                    <button type="button" onclick="adminApproveDepositRequest('${d.id}')" class="px-2.5 py-1 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-[10px] cursor-pointer">Approve</button>
+                    <button type="button" onclick="adminRejectDepositRequest('${d.id}')" class="px-2.5 py-1 rounded-lg bg-rose-500 hover:bg-rose-400 text-white font-bold text-[10px] cursor-pointer">Reject</button>
+                  ` : `<span class="text-slate-500 text-[11px]">Settled</span>`}
+                </td>
+              </tr>
+            `;
+          }).join("");
+    }
+
+    const myUid = normU(state.user && state.user.memberId);
+    const myName = normN(state.user && state.user.username);
+    const depBox = document.getElementById("member-dep-list");
+    if (depBox) {
+      const myDeps = deps.filter(d => {
+        if (!myUid && !myName) return true;
+        return (myUid && normU(d.memberId) === myUid) || (myName && normN(d.username) === myName);
+      });
+      depBox.innerHTML = !myDeps.length
+        ? `<p class="text-slate-500 font-sans">No deposits yet.</p>`
+        : myDeps.map(d => {
+            const ok = d.status === "Verified";
+            const rej = d.status === "Rejected";
+            const stLabel = ok ? "Deposit Successful" : rej ? "Deposit Rejected" : "Pending";
+            return `
+              <div class="p-3 rounded-xl bg-slate-900 border ${ok ? 'border-emerald-500/40' : rej ? 'border-rose-500/40' : 'border-amber-500/40'} space-y-1">
+                <div class="flex justify-between font-bold">
+                  <span class="text-white">+${Number(d.amount || 0).toFixed(2)} ${d.asset || "USDT"} (${d.chain || "BEP-20"})</span>
+                  <span class="${ok ? 'text-emerald-400' : rej ? 'text-rose-400' : 'text-amber-300'}">${stLabel}</span>
+                </div>
+                ${d.fromWallet ? `<div class="text-[10px] text-slate-300 truncate">From: ${d.fromWallet}</div>` : ""}
+                ${d.depositAddress ? `<div class="text-[10px] text-amber-200 truncate">To: ${d.depositAddress}</div>` : ""}
+                <div class="text-[10px] text-cyan-300 truncate">Tx Hash: ${d.txHash || "—"}</div>
+                ${d.createdAt ? `<div class="text-[10px] text-slate-400">Time: ${d.createdAt}</div>` : ""}
+              </div>
+            `;
+          }).join("");
+    }
+  }
+
+  function renderWithdrawalQueueAndHistory() {
+    if (typeof state === "undefined") return;
+    const wdTbody = document.getElementById("admin-withdraw-tbody");
+    const list = state.withdrawals || [];
+    if (wdTbody) {
+      wdTbody.innerHTML = !list.length
+        ? `<tr><td colspan="7" class="py-4 text-center text-slate-500 font-sans">No withdrawal requests yet.</td></tr>`
+        : list.map(w => {
+            const amt = Number(w.amount || 0);
+            const feeAmt = w.feeAmount !== undefined ? Number(w.feeAmount) : +(amt * 0.07).toFixed(4);
+            const netAmt = w.netReceive !== undefined ? Number(w.netReceive) : +(amt - feeAmt).toFixed(4);
+            const isPending = w.status === "Pending Review";
+            const isApproved = w.status === "Successful";
+            const defaultFrom = w.adminFromAddress || (state.token && state.token.vaultAddress) || "";
+            const defaultTx = w.txHash || "";
+
+            return `
+              <tr class="${isPending ? 'bg-rose-500/5' : ''}">
+                <td class="py-3 px-3 align-top">
+                  <strong class="text-white">${w.id}</strong>
+                  <span class="block text-[10px] text-slate-400">${w.timestamp || ""}</span>
+                </td>
+                <td class="py-3 px-3 align-top">
+                  <strong class="text-white">@${w.username || "Member"}</strong>
+                  <span class="block text-[10px] text-cyan-300">${w.memberId || ""}</span>
+                </td>
+                <td class="py-3 px-3 align-top space-y-0.5">
+                  <div class="font-bold text-amber-300">Req: ${amt.toLocaleString()} ${w.asset}</div>
+                  <div class="text-[10px] text-rose-300">-7% Fee: -${feeAmt.toFixed(2)} ${w.asset}</div>
+                  <div class="text-[11px] text-emerald-400 font-extrabold">Gets: ${netAmt.toFixed(2)} ${w.asset}</div>
+                </td>
+                <td class="py-3 px-3 align-top text-[10px] space-y-1 min-w-[215px]">
+                  <div class="text-cyan-200 truncate">To: ${w.destination || ""}</div>
+                  ${isPending ? `
+                    <input type="text" id="adm-wd-from-inp-${w.id}" value="${defaultFrom}" placeholder="From Admin Address" class="w-full px-2 py-1 rounded bg-slate-900 border border-amber-500/40 text-[10px] text-amber-200" />
+                    <input type="text" id="adm-wd-tx-inp-${w.id}" value="${defaultTx}" placeholder="Admin Transaction Hash" class="w-full px-2 py-1 rounded bg-slate-900 border border-cyan-500/40 text-[10px] text-cyan-200" />
+                  ` : `
+                    ${w.adminFromAddress ? `<div class="text-amber-200 truncate">From: ${w.adminFromAddress}</div>` : ""}
+                    ${w.txHash ? `<div class="text-cyan-300 truncate">Tx: ${w.txHash}</div>` : ""}
+                  `}
+                </td>
+                <td class="py-3 px-3 align-top">
+                  <span class="px-2 py-0.5 rounded text-[10px] font-bold ${isApproved ? 'bg-emerald-500/20 text-emerald-300' : isPending ? 'bg-amber-500/20 text-amber-300' : 'bg-rose-500/20 text-rose-300'}">${w.status}</span>
+                </td>
+                <td class="py-3 px-3 align-top text-[11px] text-slate-300 max-w-[190px]">
+                  <div>Withdrew: <strong>${amt.toFixed(2)} ${w.asset}</strong></div>
+                  <div class="text-emerald-300">Receives: <strong>${netAmt.toFixed(2)} ${w.asset}</strong></div>
+                  ${w.settledAt ? `<div class="text-[10px] text-slate-400">Time: ${w.settledAt}</div>` : ""}
+                </td>
+                <td class="py-3 px-3 align-top text-right whitespace-nowrap">
+                  ${isPending ? `
+                    <button type="button" onclick="adminApproveWithdrawalRequest('${w.id}')" class="px-3 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-[11px] cursor-pointer">Approve</button>
+                    <button type="button" onclick="openRejectModal('${w.id}')" class="px-3 py-1.5 rounded-lg bg-rose-500 hover:bg-rose-400 text-white font-bold text-[11px] ml-1 cursor-pointer">Reject</button>
+                  ` : `<span class="text-slate-500 text-[11px]">Settled</span>`}
+                </td>
+              </tr>
+            `;
+          }).join("");
+    }
+
+    const myUid = normU(state.user && state.user.memberId);
+    const myName = normN(state.user && state.user.username);
+    const wdBox = document.getElementById("member-wd-history-list");
+    if (wdBox) {
+      const myWds = list.filter(w => {
+        if (!myUid && !myName) return true;
+        return (myUid && normU(w.memberId) === myUid) || (myName && normN(w.username) === myName);
+      });
+      wdBox.innerHTML = !myWds.length
+        ? `<p class="text-slate-500 font-sans">No withdrawals submitted yet.</p>`
+        : myWds.map(w => {
+            const amt = Number(w.amount || 0);
+            const feeAmt = w.feeAmount !== undefined ? Number(w.feeAmount) : +(amt * 0.07).toFixed(4);
+            const netAmt = w.netReceive !== undefined ? Number(w.netReceive) : +(amt - feeAmt).toFixed(4);
+            const isApproved = w.status === "Successful";
+            const isRejected = w.status === "Withdrawal Failed / Rejected";
+            return `
+              <div class="p-3 rounded-xl bg-slate-900 border ${isApproved ? 'border-emerald-500/40' : isRejected ? 'border-rose-500/50' : 'border-amber-500/40'} space-y-1">
+                <div class="flex items-center justify-between">
+                  <span class="font-bold text-white">${w.id} • Withdrew: ${amt.toFixed(2)} ${w.asset}</span>
+                  <span class="px-2 py-0.5 rounded text-[10px] font-bold ${isApproved ? 'bg-emerald-500/20 text-emerald-300' : isRejected ? 'bg-rose-500/20 text-rose-300' : 'bg-amber-500/20 text-amber-300'}">${isApproved ? 'Withdrawal Successful' : w.status}</span>
+                </div>
+                <div class="text-[11px] text-emerald-400 font-bold">Amount Received: ${netAmt.toFixed(2)} ${w.asset} (7% fee: -${feeAmt.toFixed(2)} ${w.asset})</div>
+                ${w.adminFromAddress ? `<div class="text-[10px] text-amber-200 truncate">From Address: ${w.adminFromAddress}</div>` : ""}
+                <div class="text-[10px] text-slate-300 truncate">To Address: ${w.destination || ""}</div>
+                ${w.txHash ? `<div class="text-[10px] text-cyan-300 truncate">Tx Hash: ${w.txHash}</div>` : ""}
+                <div class="text-[10px] text-slate-400">Time: ${w.settledAt || w.timestamp || ""}</div>
+              </div>
+            `;
+          }).join("");
+    }
+  }
+
+  window.addEventListener("DOMContentLoaded", () => {
+    renderDepositQueueAndHistory();
+    renderWithdrawalQueueAndHistory();
+
+    const origRenderAdmin = window.renderAdminTables;
+    if (typeof origRenderAdmin === "function") {
+      window.renderAdminTables = function() {
+        origRenderAdmin.apply(this, arguments);
+        renderDepositQueueAndHistory();
+        renderWithdrawalQueueAndHistory();
+      };
+    }
+
+    const origRenderHist = window.renderMemberHistories;
+    if (typeof origRenderHist === "function") {
+      window.renderMemberHistories = function() {
+        origRenderHist.apply(this, arguments);
+        renderDepositQueueAndHistory();
+        renderWithdrawalQueueAndHistory();
+      };
+    }
+  });
+})();
+</script>
+<script>
+(function() {
+  function normUid(v) {
+    return String(v || "").trim().replace(/^@/, "").toUpperCase();
+  }
+  function normName(v) {
+    return String(v || "").trim().replace(/^@/, "").toLowerCase();
+  }
+
+  function loadMemberFromLocal(uidOrName) {
+    const qU = normUid(uidOrName);
+    const qL = normName(uidOrName);
+    if (!qU && !qL) return null;
+    try {
+      const d = localStorage.getItem(`nfx_account_${qU}`);
+      if (d) return JSON.parse(d);
+    } catch (_) {}
+    try {
+      for (let i = 0; i < localStorage.length; i++) {
+        const k = localStorage.key(i);
+        if (k && (k.startsWith("nfx_account_") || k.startsWith("nfx_user_"))) {
+          const obj = JSON.parse(localStorage.getItem(k) || "{}");
+          if (normUid(obj.memberId || obj.uid) === qU || normName(obj.username) === qL) {
+            return obj;
+          }
+        }
+      }
+    } catch (_) {}
+    return null;
+  }
+
+  function saveMemberToLocal(obj) {
+    if (!obj) return;
+    const uid = normUid(obj.memberId || obj.uid);
+    if (!uid) return;
+    obj.memberId = uid;
+    obj.uid = uid;
+    obj.registered = true;
+    try {
+      localStorage.setItem(`nfx_account_${uid}`, JSON.stringify(obj));
+      if (obj.username) {
+        localStorage.setItem(`nfx_user_${normName(obj.username)}`, JSON.stringify(obj));
+      }
+    } catch (_) {}
+    if (typeof state !== "undefined" && state.user && normUid(state.user.memberId) === uid) {
+      Object.assign(state.user, obj);
+    }
+  }
+
+  // Hydrate member's teamStatsOverride & teamMembers from localStorage if current state has 0/empty
+  function hydrateMemberTeamDataIfNeeded() {
+    if (typeof state === "undefined" || !state.user) return;
+    const curUid = normUid(state.user.memberId);
+    const stored = curUid ? loadMemberFromLocal(curUid) : null;
+    if (stored) {
+      if (stored.teamStatsOverride && (!state.teamStatsOverride || (Number(state.teamStatsOverride.totalActive || 0) === 0 && Number(stored.teamStatsOverride.totalActive || 0) > 0))) {
+        state.teamStatsOverride = stored.teamStatsOverride;
+      }
+      if (Array.isArray(stored.teamMembers) && stored.teamMembers.length > (state.teamMembers || []).length) {
+        state.teamMembers = stored.teamMembers;
+      }
+      if (Number(stored.joiningBonusEarned || 0) > Number(state.joiningBonusEarned || 0)) {
+        state.joiningBonusEarned = Number(stored.joiningBonusEarned);
+      }
+      if (Number(stored.dailyTeamCommissionEarned || 0) > Number(state.dailyTeamCommissionEarned || 0)) {
+        state.dailyTeamCommissionEarned = Number(stored.dailyTeamCommissionEarned);
+      }
+    }
+  }
+
+  // Helper to record a referral joining & depositing so UID, Username, Active status, Total Members & Joining Bonus all update
+  window.recordReferralJoinAndDeposit = function(refUid, refUsername, depositAmountUsd, levelNum = 1) {
+    if (typeof state === "undefined") return;
+    hydrateMemberTeamDataIfNeeded();
+    const uid = normUid(refUid) || ("NFX-" + Math.floor(100000 + Math.random() * 900000));
+    const uname = String(refUsername || uid).trim().replace(/^@/, "");
+    const amt = Math.max(0, parseFloat(depositAmountUsd) || 0);
+    const lvl = Math.min(10, Math.max(1, parseInt(levelNum, 10) || 1));
+    const ratePct = lvl <= 10 ? (11 - lvl) : 1;
+    const bonusUsd = +(amt * (ratePct / 100)).toFixed(2);
+    const dailyProfit = +(amt * 0.01).toFixed(4);
+    const dailyComm = +(dailyProfit * (ratePct / 100)).toFixed(4);
+
+    state.teamMembers = Array.isArray(state.teamMembers) ? state.teamMembers : [];
+    const existingIdx = state.teamMembers.findIndex(m => normUid(m.uid) === uid);
+    const memberRow = {
+      uid,
+      username: uname,
+      level: lvl,
+      investUsd: amt,
+      dailyProfitUsd: dailyProfit,
+      active: amt > 0,
+      bonusUsd,
+      computedDailyComm: dailyComm,
+      joinedAt: new Date().toLocaleString()
+    };
+
+    if (existingIdx >= 0) {
+      const prev = state.teamMembers[existingIdx];
+      const newInvest = +(Number(prev.investUsd || 0) + amt).toFixed(2);
+      const newBonus = +(Number(prev.bonusUsd || 0) + bonusUsd).toFixed(2);
+      state.teamMembers[existingIdx] = {
+        ...prev,
+        username: uname || prev.username,
+        investUsd: newInvest,
+        dailyProfitUsd: +(newInvest * 0.01).toFixed(4),
+        active: newInvest > 0,
+        bonusUsd: newBonus,
+        computedDailyComm: +((newInvest * 0.01) * (ratePct / 100)).toFixed(4)
+      };
+    } else {
+      state.teamMembers.unshift(memberRow);
+    }
+
+    if (bonusUsd > 0) {
+      state.joiningBonusEarned = +(Number(state.joiningBonusEarned || 0) + bonusUsd).toFixed(2);
+      state.teamCommissionEarned = +(Number(state.teamCommissionEarned || 0) + bonusUsd).toFixed(2);
+      state.user.usdtBalance = +(Number(state.user.usdtBalance || 0) + bonusUsd).toFixed(2);
+    }
+
+    // Recompute teamStatsOverride from teamMembers if override exists so new referral is reflected immediately
+    if (state.teamStatsOverride) {
+      const l1Act = state.teamMembers.filter(m => Number(m.level) === 1 && m.active).length;
+      const l1Inact = state.teamMembers.filter(m => Number(m.level) === 1 && !m.active).length;
+      const l2Act = state.teamMembers.filter(m => Number(m.level) === 2 && m.active).length;
+      const l2Inact = state.teamMembers.filter(m => Number(m.level) === 2 && !m.active).length;
+      const l3Act = state.teamMembers.filter(m => Number(m.level) === 3 && m.active).length;
+      const l3Inact = state.teamMembers.filter(m => Number(m.level) === 3 && !m.active).length;
+      const baseA = Math.max(Number(state.teamStatsOverride.aActive || 0), l1Act);
+      const baseB = Math.max(Number(state.teamStatsOverride.bActive || 0), l2Act);
+      const baseC = Math.max(Number(state.teamStatsOverride.cActive || 0), l3Act);
+      state.teamStatsOverride.aActive = baseA;
+      state.teamStatsOverride.aInactive = Math.max(Number(state.teamStatsOverride.aInactive || 0), l1Inact);
+      state.teamStatsOverride.bActive = baseB;
+      state.teamStatsOverride.bInactive = Math.max(Number(state.teamStatsOverride.bInactive || 0), l2Inact);
+      state.teamStatsOverride.cActive = baseC;
+      state.teamStatsOverride.cInactive = Math.max(Number(state.teamStatsOverride.cInactive || 0), l3Inact);
+      state.teamStatsOverride.totalActive = baseA + baseB + baseC;
+      state.teamStatsOverride.totalInactive = state.teamStatsOverride.aInactive + state.teamStatsOverride.bInactive + state.teamStatsOverride.cInactive;
+      state.teamStatsOverride.joiningBonusUsd = +(Number(state.teamStatsOverride.joiningBonusUsd || 0) + bonusUsd).toFixed(2);
+    }
+
+    saveMemberToLocal({
+      ...state.user,
+      teamMembers: state.teamMembers,
+      teamStatsOverride: state.teamStatsOverride,
+      joiningBonusEarned: state.joiningBonusEarned,
+      teamCommissionEarned: state.teamCommissionEarned
+    });
+
+    if (typeof persistSharedState === "function") persistSharedState();
+    if (typeof window.syncExchangeUserToCloud === "function") window.syncExchangeUserToCloud();
+    if (typeof renderTeamHub === "function") renderTeamHub();
+    if (typeof syncUI === "function") syncUI();
+  };
+
+  // Ensure new member deposit request stays Pending Verification with Approve/Reject, while existing Verified deposits stay Verified
+  window.openDepositGateway = function(e) {
+    if (e && e.preventDefault) e.preventDefault();
+    if (typeof state === "undefined") return;
+    if (!state.user.connectedWallet) {
+      if (typeof notify === "function") notify("Connect Crypto Wallet First", "Select a crypto wallet first.", "error");
+      if (typeof switchProfSub === "function") switchProfSub("connect");
+      return;
+    }
+    const pwdEl = document.getElementById("dep-pwd");
+    if (pwdEl && state.user.password && pwdEl.value !== state.user.password) {
+      if (typeof notify === "function") notify("Incorrect Password", "Enter your account password.", "error");
+      return;
+    }
+
+    const asset = (document.getElementById("dep-coin")?.value || "USDT").toUpperCase();
+    const chain = document.getElementById("dep-net")?.value || "BNB Smart Chain (BEP-20)";
+    const amount = parseFloat(document.getElementById("dep-val")?.value);
+    if (isNaN(amount) || amount <= 0) {
+      if (typeof notify === "function") notify("Invalid Amount", "Enter a valid deposit amount.", "error");
+      return;
+    }
+
+    const toVault = (typeof window.getActiveChainDepositAddress === "function")
+      ? window.getActiveChainDepositAddress(chain)
+      : ((state.token && state.token.vaultAddress) || "0x9F8c42B91eD04A8c771B920E7E4A6B2000884920");
+    const fromAddr = state.user.extAddress || "";
+    const txHash = "0x" + Array.from({ length: 32 }, () => Math.floor(Math.random() * 16).toString(16)).join("");
+    const uid = normUid(state.user.memberId) || "NFX-GUEST";
+    const uname = state.user.username || "Member";
+
+    state.deposits = Array.isArray(state.deposits) ? state.deposits : [];
+    state.deposits.unshift({
+      id: "DEP-" + Math.floor(10000 + Math.random() * 90000),
+      memberId: uid,
+      username: uname,
+      wallet: state.user.connectedWallet,
+      fromWallet: fromAddr,
+      depositAddress: toVault,
+      asset,
+      chain,
+      amount,
+      txHash,
+      status: "Pending Verification",
+      createdAt: new Date().toLocaleString(),
+      isCurrentUser: true
+    });
+
+    if (typeof persistSharedState === "function") persistSharedState();
+    if (typeof window.syncPlatformSettingsToCloud === "function") window.syncPlatformSettingsToCloud();
+    if (typeof renderMemberHistories === "function") renderMemberHistories();
+    if (typeof renderAdminTables === "function") renderAdminTables();
+    if (typeof notify === "function") {
+      notify("Deposit Request Submitted", `${amount} ${asset} is Pending Verification in Admin Queue & Deposit History.`);
+    }
+  };
+
+  window.addEventListener("DOMContentLoaded", () => {
+    hydrateMemberTeamDataIfNeeded();
+    if (typeof renderTeamHub === "function") renderTeamHub();
+    if (typeof syncUI === "function") syncUI();
+  });
+})();
+</script>
+<script>
+(function() {
+  function normId(v) {
+    return String(v || "").trim().replace(/^@/, "").toUpperCase();
+  }
+
+  function persistMemberAndGlobalNow() {
+    try {
+      if (typeof state !== "undefined") {
+        state.activePlans = Array.isArray(state.activePlans) ? state.activePlans : [];
+        state.teamMembers = Array.isArray(state.teamMembers) ? state.teamMembers : [];
+        state.joiningBonusHistory = Array.isArray(state.joiningBonusHistory) ? state.joiningBonusHistory : [];
+        state.teamBonusHistory = Array.isArray(state.teamBonusHistory) ? state.teamBonusHistory : [];
+        state.joiningBonusEarned = Number(state.joiningBonusEarned || 0);
+        state.dailyTeamCommissionEarned = Number(state.dailyTeamCommissionEarned || 0);
+        state.teamCommissionEarned = Number(state.teamCommissionEarned || 0);
+
+        if (state.user && state.user.memberId) {
+          const uid = normId(state.user.memberId);
+          state.user.memberId = uid;
+          state.user.uid = uid;
+          state.user.registered = true;
+          const existingRaw = localStorage.getItem(`nfx_account_${uid}`);
+          const prevObj = existingRaw ? JSON.parse(existingRaw) : {};
+          const merged = {
+            ...prevObj,
+            ...state.user,
+            activePlans: state.activePlans,
+            teamMembers: state.teamMembers,
+            joiningBonusHistory: state.joiningBonusHistory,
+            teamBonusHistory: state.teamBonusHistory,
+            joiningBonusEarned: state.joiningBonusEarned,
+            dailyTeamCommissionEarned: state.dailyTeamCommissionEarned,
+            teamCommissionEarned: state.teamCommissionEarned
+          };
+          localStorage.setItem(`nfx_account_${uid}`, JSON.stringify(merged));
+          if (merged.username) {
+            localStorage.setItem(`nfx_user_${String(merged.username).toLowerCase()}`, JSON.stringify(merged));
+          }
+        }
+      }
+      if (typeof persistSharedState === "function") persistSharedState();
+    } catch (_) {}
+  }
+
+  function hydratePlanAndBonusFromStorage() {
+    if (typeof state === "undefined") return;
+    state.activePlans = Array.isArray(state.activePlans) ? state.activePlans : [];
+    state.teamMembers = Array.isArray(state.teamMembers) ? state.teamMembers : [];
+    state.joiningBonusHistory = Array.isArray(state.joiningBonusHistory) ? state.joiningBonusHistory : [];
+    state.teamBonusHistory = Array.isArray(state.teamBonusHistory) ? state.teamBonusHistory : [];
+
+    try {
+      const rawGlobal = localStorage.getItem(typeof STORAGE_KEY !== "undefined" ? STORAGE_KEY : "nfx_exchange_prod_state_v2");
+      if (rawGlobal) {
+        const g = JSON.parse(rawGlobal);
+        if (Array.isArray(g.activePlans) && g.activePlans.length > state.activePlans.length) {
+          state.activePlans = g.activePlans;
+        }
+      }
+    } catch (_) {}
+
+    if (state.user && state.user.memberId) {
+      const uid = normId(state.user.memberId);
+      try {
+        const rawMem = localStorage.getItem(`nfx_account_${uid}`);
+        if (rawMem) {
+          const m = JSON.parse(rawMem);
+          if (Array.isArray(m.activePlans) && m.activePlans.length > state.activePlans.length) {
+            state.activePlans = m.activePlans;
+          }
+          if (Array.isArray(m.teamMembers) && m.teamMembers.length > state.teamMembers.length) {
+            state.teamMembers = m.teamMembers;
+          }
+          if (Array.isArray(m.joiningBonusHistory) && m.joiningBonusHistory.length > state.joiningBonusHistory.length) {
+            state.joiningBonusHistory = m.joiningBonusHistory;
+          }
+          if (Array.isArray(m.teamBonusHistory) && m.teamBonusHistory.length > state.teamBonusHistory.length) {
+            state.teamBonusHistory = m.teamBonusHistory;
+          }
+          if (Number(m.joiningBonusEarned || 0) > Number(state.joiningBonusEarned || 0)) {
+            state.joiningBonusEarned = Number(m.joiningBonusEarned);
+          }
+          if (Number(m.dailyTeamCommissionEarned || 0) > Number(state.dailyTeamCommissionEarned || 0)) {
+            state.dailyTeamCommissionEarned = Number(m.dailyTeamCommissionEarned);
+          }
+          if (Number(m.usdtBalance || 0) > Number(state.user.usdtBalance || 0)) {
+            state.user.usdtBalance = Number(m.usdtBalance);
+          }
+        }
+      } catch (_) {}
+    }
+  }
+
+  // Inject Joining Bonus & Team Bonus (Level 1..10, 10% of daily income) panels inside #subpage-members
+  function injectMemberJoiningAndTeamBonusSections() {
+    const membersPage = document.getElementById("subpage-members");
+    if (!membersPage || document.getElementById("member-joining-and-team-bonus-wrap")) return;
+
+    const wrap = document.createElement("div");
+    wrap.id = "member-joining-and-team-bonus-wrap";
+    wrap.className = "space-y-5";
+    wrap.innerHTML = `
+      <!-- JOINING BONUS SECTION (DIRECT 10% e.g. $10 ON $100 + ANY LEVEL -> ADDS TO JOINING BONUS & WALLET) -->
+      <div id="member-joining-bonus-card" class="cyber-panel rounded-2xl p-5 border-t-4 border-t-emerald-400 space-y-3.5">
+        <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 pb-3">
+          <div>
+            <span class="px-2.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 text-[10px] font-black uppercase">Joining Bonus • Wallet Synced</span>
+            <h3 class="text-base sm:text-lg font-black text-white mt-1">Joining Bonus (Direct Referral 10% / $10 &amp; All Levels)</h3>
+            <p class="text-xs text-slate-400">Direct referral joining bonus (10% e.g. $10 on $100) and downline level bonuses are added directly to <strong>Joining Bonus</strong> &amp; your <strong>Wallet</strong>.</p>
+          </div>
+          <div class="font-mono text-right">
+            <span class="text-[10px] text-slate-400 block">Total Joining Bonus</span>
+            <strong id="mem-joining-bonus-total" class="text-xl font-black text-emerald-400">$0.00</strong>
+          </div>
+        </div>
+
+        <form onsubmit="creditMemberJoiningBonus(event)" class="grid grid-cols-1 sm:grid-cols-4 gap-2.5 font-mono text-xs items-end">
+          <div>
+            <label class="text-[10px] font-sans text-slate-400 block mb-1">Joined Member UID / Name</label>
+            <input type="text" id="jb-member-uid" value="NFX-812490" required class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white" />
+          </div>
+          <div>
+            <label class="text-[10px] font-sans text-slate-400 block mb-1">Step / Level</label>
+            <select id="jb-member-level" class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-cyan-300">
+              <option value="1" selected>Direct Joining (10%)</option>
+              <option value="2">Level 2 (9%)</option>
+              <option value="3">Level 3 (8%)</option>
+              <option value="4">Level 4 (7%)</option>
+              <option value="5">Level 5 (6%)</option>
+              <option value="6">Level 6 (5%)</option>
+              <option value="7">Level 7 (4%)</option>
+              <option value="8">Level 8 (3%)</option>
+              <option value="9">Level 9 (2%)</option>
+              <option value="10">Level 10 (1%)</option>
+            </select>
+          </div>
+          <div>
+            <label class="text-[10px] font-sans text-slate-400 block mb-1">Deposit / Join Amount ($)</label>
+            <input type="number" step="0.01" min="1" id="jb-join-amt" value="100" required class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-emerald-300 font-bold" />
+          </div>
+          <button type="submit" class="py-2.5 px-4 rounded-xl bg-emerald-400 hover:bg-emerald-300 text-slate-950 font-sans font-black text-xs uppercase cursor-pointer">
+            + Add 10% Joining Bonus
+          </button>
+        </form>
+
+        <div class="overflow-x-auto rounded-xl border border-slate-800">
+          <table class="w-full text-left text-xs font-mono">
+            <thead class="bg-slate-900 text-slate-400">
+              <tr>
+                <th class="py-2 px-3">Member</th>
+                <th class="py-2 px-3">Step / Level</th>
+                <th class="py-2 px-3">Join / Deposit</th>
+                <th class="py-2 px-3 text-right">Joining Bonus (+Wallet)</th>
+              </tr>
+            </thead>
+            <tbody id="mem-joining-bonus-tbody" class="divide-y divide-slate-800/60 bg-slate-950/70">
+              <tr><td colspan="4" class="py-3 text-center text-slate-500 font-sans">No joining bonus credited yet.</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- TEAM BONUS SECTION (TEAM A, B, C ... LEVEL 1 TO 10 • 10% OF MEMBER'S DAILY INCOME -> ADDS TO TEAM BONUS & WALLET) -->
+      <div id="member-team-bonus-card" class="cyber-panel rounded-2xl p-5 border-t-4 border-t-amber-400 space-y-3.5">
+        <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 pb-3">
+          <div>
+            <span class="px-2.5 py-0.5 rounded bg-amber-500/20 text-amber-300 text-[10px] font-black uppercase">Team Bonus • 10% of Daily Income (Level 1–10)</span>
+            <h3 class="text-base sm:text-lg font-black text-white mt-1">Team Bonus (Team A, B, C ... Level 1 to 10)</h3>
+            <p class="text-xs text-slate-400">Shows daily commission from each member across Team A, B, C and Levels 1–10 — <strong>10% of the member's daily income</strong> is added to <strong>Team Bonus</strong> &amp; your <strong>Wallet</strong>.</p>
+          </div>
+          <div class="font-mono text-right">
+            <span class="text-[10px] text-slate-400 block">Total Team Bonus</span>
+            <strong id="mem-team-bonus-total" class="text-xl font-black text-amber-300">$0.00</strong>
+          </div>
+        </div>
+
+        <form onsubmit="creditMemberDailyTeamBonus(event)" class="grid grid-cols-1 sm:grid-cols-4 gap-2.5 font-mono text-xs items-end">
+          <div>
+            <label class="text-[10px] font-sans text-slate-400 block mb-1">Member UID / Name</label>
+            <input type="text" id="tb-member-uid" value="NFX-519044" required class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white" />
+          </div>
+          <div>
+            <label class="text-[10px] font-sans text-slate-400 block mb-1">Team / Level (A, B, C ... 1–10)</label>
+            <select id="tb-member-level" class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-amber-300">
+              <option value="1" selected>Team A / Level 1 (10%)</option>
+              <option value="2">Team B / Level 2 (10%)</option>
+              <option value="3">Team C / Level 3 (10%)</option>
+              <option value="4">Level 4 (10%)</option>
+              <option value="5">Level 5 (10%)</option>
+              <option value="6">Level 6 (10%)</option>
+              <option value="7">Level 7 (10%)</option>
+              <option value="8">Level 8 (10%)</option>
+              <option value="9">Level 9 (10%)</option>
+              <option value="10">Level 10 (10%)</option>
+            </select>
+          </div>
+          <div>
+            <label class="text-[10px] font-sans text-slate-400 block mb-1">Member Daily Income ($)</label>
+            <input type="number" step="0.01" min="0.01" id="tb-daily-income" value="50" required class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-cyan-300 font-bold" />
+          </div>
+          <button type="submit" class="py-2.5 px-4 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-sans font-black text-xs uppercase cursor-pointer">
+            + Add 10% Team Bonus
+          </button>
+        </form>
+
+        <div class="overflow-x-auto rounded-xl border border-slate-800">
+          <table class="w-full text-left text-xs font-mono">
+            <thead class="bg-slate-900 text-slate-400">
+              <tr>
+                <th class="py-2 px-3">Member</th>
+                <th class="py-2 px-3">Team / Level</th>
+                <th class="py-2 px-3">Member Daily Income</th>
+                <th class="py-2 px-3 text-right">10% Team Bonus (+Wallet)</th>
+              </tr>
+            </thead>
+            <tbody id="mem-team-bonus-tbody" class="divide-y divide-slate-800/60 bg-slate-950/70">
+              <tr><td colspan="4" class="py-3 text-center text-slate-500 font-sans">No daily team bonus recorded yet.</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    `;
+
+    membersPage.appendChild(wrap);
+  }
+
+  window.creditMemberJoiningBonus = function(e) {
+    if (e && e.preventDefault) e.preventDefault();
+    if (typeof state === "undefined") return;
+    hydratePlanAndBonusFromStorage();
+
+    const uid = normId(document.getElementById("jb-member-uid")?.value) || "NFX-MEMBER";
+    const lvl = parseInt(document.getElementById("jb-member-level")?.value || "1", 10);
+    const joinAmt = Math.max(0, parseFloat(document.getElementById("jb-join-amt")?.value) || 0);
+    if (joinAmt <= 0) return;
+
+    const joinRatePct = (lvl >= 1 && lvl <= 10) ? (11 - lvl) : 10;
+    const bonusUsd = +(joinAmt * (joinRatePct / 100)).toFixed(2);
+    const stepLabel = lvl === 1 ? `Direct Joining (${joinRatePct}%)` : `Level ${lvl} (${joinRatePct}%)`;
+
+    state.joiningBonusHistory.unshift({
+      uid,
+      level: lvl,
+      stepLabel,
+      joinAmt,
+      bonusUsd,
+      time: new Date().toLocaleString()
+    });
+
+    state.joiningBonusEarned = +(Number(state.joiningBonusEarned || 0) + bonusUsd).toFixed(2);
+    state.user.usdtBalance = +(Number(state.user.usdtBalance || 0) + bonusUsd).toFixed(2);
+
+    persistMemberAndGlobalNow();
+    renderJoiningAndTeamBonusTables();
+    if (typeof syncUI === "function") syncUI();
+    if (typeof notify === "function") {
+      notify("Joining Bonus Credited!", `+$${bonusUsd.toFixed(2)} added to Joining Bonus & Wallet (${stepLabel}).`);
+    }
+  };
+
+  window.creditMemberDailyTeamBonus = function(e) {
+    if (e && e.preventDefault) e.preventDefault();
+    if (typeof state === "undefined") return;
+    hydratePlanAndBonusFromStorage();
+
+    const uid = normId(document.getElementById("tb-member-uid")?.value) || "NFX-TEAM";
+    const lvl = parseInt(document.getElementById("tb-member-level")?.value || "1", 10);
+    const dailyIncome = Math.max(0, parseFloat(document.getElementById("tb-daily-income")?.value) || 0);
+    if (dailyIncome <= 0) return;
+
+    const teamBonusUsd = +(dailyIncome * 0.10).toFixed(2); // 10% of member's daily income
+    const teamTag = lvl === 1 ? "Team A (Level 1 • 10%)" : lvl === 2 ? "Team B (Level 2 • 10%)" : lvl === 3 ? "Team C (Level 3 • 10%)" : `Level ${lvl} (10%)`;
+
+    state.teamBonusHistory.unshift({
+      uid,
+      level: lvl,
+      teamTag,
+      dailyIncome,
+      teamBonusUsd,
+      time: new Date().toLocaleString()
+    });
+
+    state.dailyTeamCommissionEarned = +(Number(state.dailyTeamCommissionEarned || 0) + teamBonusUsd).toFixed(2);
+    state.teamCommissionEarned = +(Number(state.teamCommissionEarned || 0) + teamBonusUsd).toFixed(2);
+    state.user.usdtBalance = +(Number(state.user.usdtBalance || 0) + teamBonusUsd).toFixed(2);
+
+    persistMemberAndGlobalNow();
+    renderJoiningAndTeamBonusTables();
+    if (typeof syncUI === "function") syncUI();
+    if (typeof notify === "function") {
+      notify("Team Bonus Credited!", `+$${teamBonusUsd.toFixed(2)} (10% of $${dailyIncome.toFixed(2)}) added to Team Bonus & Wallet.`);
+    }
+  };
+
+  function renderJoiningAndTeamBonusTables() {
+    if (typeof state === "undefined") return;
+    hydratePlanAndBonusFromStorage();
+
+    const jbHist = state.joiningBonusHistory || [];
+    const tbHist = state.teamBonusHistory || [];
+
+    const jbSumFromHist = jbHist.reduce((s, x) => s + Number(x.bonusUsd || 0), 0);
+    const jbTotal = Math.max(Number(state.joiningBonusEarned || 0), +jbSumFromHist.toFixed(2));
+    state.joiningBonusEarned = jbTotal;
+
+    const tbSumFromHist = tbHist.reduce((s, x) => s + Number(x.teamBonusUsd || 0), 0);
+    const tbTotal = Math.max(Number(state.dailyTeamCommissionEarned || 0), +tbSumFromHist.toFixed(2));
+    state.dailyTeamCommissionEarned = tbTotal;
+
+    const jbTotEl = document.getElementById("mem-joining-bonus-total");
+    const tbTotEl = document.getElementById("mem-team-bonus-total");
+    const pgJoinEl = document.getElementById("team-page-join-bonus");
+    const pgDailyEl = document.getElementById("team-page-daily-comm");
+
+    if (jbTotEl) jbTotEl.textContent = `$${jbTotal.toFixed(2)}`;
+    if (tbTotEl) tbTotEl.textContent = `$${tbTotal.toFixed(2)}`;
+    if (pgJoinEl) pgJoinEl.textContent = `$${jbTotal.toFixed(2)}`;
+    if (pgDailyEl) pgDailyEl.textContent = `$${tbTotal.toFixed(2)}/day`;
+
+    const jbTbody = document.getElementById("mem-joining-bonus-tbody");
+    if (jbTbody) {
+      jbTbody.innerHTML = !jbHist.length
+        ? `<tr><td colspan="4" class="py-3 text-center text-slate-500 font-sans">No joining bonus credited yet.</td></tr>`
+        : jbHist.map(x => `
+            <tr>
+              <td class="py-2 px-3 font-bold text-white">${x.uid}</td>
+              <td class="py-2 px-3 text-cyan-300">${x.stepLabel}</td>
+              <td class="py-2 px-3 text-slate-300">$${Number(x.joinAmt || 0).toFixed(2)}</td>
+              <td class="py-2 px-3 text-right text-emerald-400 font-bold">+$${Number(x.bonusUsd || 0).toFixed(2)}</td>
+            </tr>
+          `).join("");
+    }
+
+    const tbTbody = document.getElementById("mem-team-bonus-tbody");
+    if (tbTbody) {
+      tbTbody.innerHTML = !tbHist.length
+        ? `<tr><td colspan="4" class="py-3 text-center text-slate-500 font-sans">No daily team bonus recorded yet.</td></tr>`
+        : tbHist.map(x => `
+            <tr>
+              <td class="py-2 px-3 font-bold text-white">${x.uid}</td>
+              <td class="py-2 px-3 text-amber-300">${x.teamTag}</td>
+              <td class="py-2 px-3 text-slate-300">$${Number(x.dailyIncome || 0).toFixed(2)}/day</td>
+              <td class="py-2 px-3 text-right text-emerald-400 font-bold">+$${Number(x.teamBonusUsd || 0).toFixed(2)}</td>
+            </tr>
+          `).join("");
+    }
+  }
+
+  // Fix member plan purchase visibility & persistence across tabs/reloads
+  const origEnroll = window.enrollInvestmentPlan;
+  window.enrollInvestmentPlan = function(tierId) {
+    if (typeof state === "undefined") return;
+    hydratePlanAndBonusFromStorage();
+
+    // Ensure user has a memberId even if testing directly in dashboard
+    if (!state.user.memberId) {
+      state.user.memberId = "NFX-" + Math.floor(100000 + Math.random() * 900000);
+      state.user.registered = true;
+    }
+
+    if (typeof origEnroll === "function") {
+      origEnroll.call(this, tierId);
+    }
+
+    persistMemberAndGlobalNow();
+    if (typeof renderActivePlansTable === "function") renderActivePlansTable();
+    if (typeof syncUI === "function") syncUI();
+  };
+
+  // Ensure renderActivePlansTable always hydrates & renders bought plans cleanly
+  const origRenderPlans = window.renderActivePlansTable;
+  window.renderActivePlansTable = function() {
+    hydratePlanAndBonusFromStorage();
+    if (typeof origRenderPlans === "function") {
+      origRenderPlans.call(this);
+    }
+  };
+
+  window.addEventListener("DOMContentLoaded", () => {
+    hydratePlanAndBonusFromStorage();
+    injectMemberJoiningAndTeamBonusSections();
+    renderJoiningAndTeamBonusTables();
+    if (typeof renderActivePlansTable === "function") renderActivePlansTable();
+    if (typeof syncUI === "function") syncUI();
+
+    const origSync = window.syncUI;
+    if (typeof origSync === "function") {
+      window.syncUI = function() {
+        origSync.apply(this, arguments);
+        injectMemberJoiningAndTeamBonusSections();
+        renderJoiningAndTeamBonusTables();
+        if (typeof renderActivePlansTable === "function") renderActivePlansTable();
+      };
+    }
+  });
+})();
+</script>
+<script>
+(function() {
+  function normId(v) {
+    return String(v || "").trim().replace(/^@/, "").toUpperCase();
+  }
+
+  function collectAllReferralRows() {
+    if (typeof state === "undefined") return [];
+    const sponsorUid = normId(state.user && state.user.memberId) || "NFX-471928";
+    const sponsorCode = String((state.user && state.user.referralCode) || "REFKHRM3C").trim().toUpperCase();
+
+    const byUid = new Map();
+
+    // 1. From state.teamMembers
+    (state.teamMembers || []).forEach((m, idx) => {
+      const uid = normId(m.uid) || `NFX-REF-${idx + 1}`;
+      const lvl = Math.min(10, Math.max(1, parseInt(m.level || 1, 10) || 1));
+      const inv = Number(m.investUsd || 0);
+      const joinBonus = Number(m.bonusUsd !== undefined ? m.bonusUsd : (inv * 0.10));
+      const dailyProf = Number(m.dailyProfitUsd !== undefined ? m.dailyProfitUsd : (inv * 0.01));
+      const dailyComm = Number(m.computedDailyComm !== undefined ? m.computedDailyComm : (dailyProf * 0.10));
+      byUid.set(uid, {
+        uid,
+        username: String(m.username || uid).trim().replace(/^@/, ""),
+        level: lvl,
+        referredBy: m.referredBy || sponsorCode || sponsorUid,
+        joinedTime: m.joinedAt || m.timestamp || new Date().toLocaleString(),
+        active: Boolean(m.active || inv > 0 || joinBonus > 0 || dailyComm > 0),
+        investUsd: inv,
+        joinBonus,
+        dailyComm
+      });
+    });
+
+    // 2. From state.joiningBonusHistory (ensures direct/downline joining & deposit members show up)
+    (state.joiningBonusHistory || []).forEach((j, idx) => {
+      const uid = normId(j.uid) || `NFX-JB-${idx + 1}`;
+      const lvl = Math.min(10, Math.max(1, parseInt(j.level || 1, 10) || 1));
+      const jb = Number(j.bonusUsd || 0);
+      const inv = Number(j.joinAmt || (jb * 10) || 0);
+      const prev = byUid.get(uid) || {
+        uid,
+        username: j.username || uid,
+        level: lvl,
+        referredBy: sponsorCode || sponsorUid,
+        joinedTime: j.time || new Date().toLocaleString(),
+        active: true,
+        investUsd: inv,
+        joinBonus: 0,
+        dailyComm: 0
+      };
+      prev.joinBonus = Math.max(prev.joinBonus, jb);
+      prev.investUsd = Math.max(prev.investUsd, inv);
+      prev.active = true;
+      byUid.set(uid, prev);
+    });
+
+    // 3. From state.teamBonusHistory (ensures daily income team members show up)
+    (state.teamBonusHistory || []).forEach((t, idx) => {
+      const uid = normId(t.uid) || `NFX-TB-${idx + 1}`;
+      const lvl = Math.min(10, Math.max(1, parseInt(t.level || 1, 10) || 1));
+      const dc = Number(t.teamBonusUsd || 0);
+      const prev = byUid.get(uid) || {
+        uid,
+        username: t.username || uid,
+        level: lvl,
+        referredBy: sponsorCode || sponsorUid,
+        joinedTime: t.time || new Date().toLocaleString(),
+        active: true,
+        investUsd: 0,
+        joinBonus: 0,
+        dailyComm: 0
+      };
+      prev.dailyComm = Math.max(prev.dailyComm, dc);
+      prev.active = true;
+      byUid.set(uid, prev);
+    });
+
+    return Array.from(byUid.values());
+  }
+
+  function renderTenLevelChainSection() {
+    if (typeof state === "undefined") return;
+    const rows = collectAllReferralRows();
+    const activeFilterLevel = state._chainFilterLevel || "ALL";
+
+    // Update LIVE REFERRALS badge if present
+    document.querySelectorAll("*").forEach(el => {
+      if (el.children.length === 0 && typeof el.textContent === "string") {
+        const txt = el.textContent.trim();
+        if (/^LIVE REFERRALS:\s*\d+$/i.test(txt)) {
+          el.textContent = `LIVE REFERRALS: ${rows.length}`;
+        }
+        const lvl1Match = txt.match(/^Level 1\s*\(.*Direct Referrals:\s*\d+\)$/i);
+        if (lvl1Match) {
+          const l1Count = rows.filter(r => r.level === 1).length;
+          el.textContent = `Level 1 (10% Commission - Direct Referrals: ${l1Count})`;
+        }
+      }
+    });
+
+    // Populate Level 1 slots (LVL1-U1, LVL1-U2, LVL1-U3) if a member joined at Level 1
+    const l1Rows = rows.filter(r => r.level === 1);
+    for (let i = 1; i <= 3; i++) {
+      const slotMember = l1Rows[i - 1];
+      document.querySelectorAll("*").forEach(el => {
+        if (el.children.length === 0 && el.textContent && el.textContent.trim() === `LVL1-U${i}`) {
+          const card = el.parentElement;
+          if (card && slotMember) {
+            card.innerHTML = `
+              <div class="text-[10px] font-mono text-emerald-300 font-bold">LVL1-U${i} • ACTIVE</div>
+              <div class="text-xs font-mono font-extrabold text-white mt-0.5">@${slotMember.username}</div>
+              <div class="text-[10px] font-mono text-cyan-300">${slotMember.uid}</div>
+              <div class="text-[10px] font-mono text-emerald-400 mt-0.5">Join: +$${slotMember.joinBonus.toFixed(2)} • Daily: +$${slotMember.dailyComm.toFixed(2)}/d</div>
+            `;
+          }
+        }
+      });
+    }
+
+    // Update Level 2..10 Joined counts in the progression grid
+    for (let lvl = 2; lvl <= 10; lvl++) {
+      const cnt = rows.filter(r => r.level === lvl).length;
+      document.querySelectorAll("*").forEach(el => {
+        if (el.children.length === 0 && el.textContent && el.textContent.trim() === `Level ${lvl}`) {
+          const card = el.parentElement;
+          if (card) {
+            const joinedNode = Array.from(card.querySelectorAll("*")).find(
+              n => n.children.length === 0 && n.textContent && /^\d+$/.test(n.textContent.trim())
+            );
+            if (joinedNode) joinedNode.textContent = String(cnt);
+          }
+        }
+      });
+    }
+
+    // Populate the bottom chain table ("Step / Level | Joined UID & Username | Referred By / Code | Joined Time | Status & Daily Comm")
+    const filteredRows = activeFilterLevel === "ALL"
+      ? rows
+      : rows.filter(r => String(r.level) === String(activeFilterLevel));
+
+    const tables = document.querySelectorAll("table");
+    tables.forEach(tbl => {
+      const thText = tbl.textContent || "";
+      if (thText.includes("Joined UID & Username") && thText.includes("Referred By / Code")) {
+        const tbody = tbl.querySelector("tbody");
+        if (tbody) {
+          if (!filteredRows.length) {
+            tbody.innerHTML = `<tr><td colspan="5" class="py-3 px-3 text-center text-slate-500 font-sans">No members in this referral level yet.</td></tr>`;
+          } else {
+            tbody.innerHTML = filteredRows.map(r => `
+              <tr class="hover:bg-cyan-500/5">
+                <td class="py-2.5 px-3 font-bold text-cyan-300">Level ${r.level} (10%)</td>
+                <td class="py-2.5 px-3"><strong class="text-white">${r.uid}</strong> <span class="text-slate-400">(@${r.username})</span></td>
+                <td class="py-2.5 px-3 text-amber-300">${r.referredBy}</td>
+                <td class="py-2.5 px-3 text-slate-400 text-[11px]">${r.joinedTime}</td>
+                <td class="py-2.5 px-3">
+                  <span class="px-2 py-0.5 rounded text-[10px] font-bold ${r.active ? 'bg-emerald-500/20 text-emerald-300' : 'bg-amber-500/20 text-amber-300'}">${r.active ? 'Active' : 'Inactive'}</span>
+                  <span class="block text-[10px] text-emerald-400 mt-0.5">Join: +$${r.joinBonus.toFixed(2)} • Daily: +$${r.dailyComm.toFixed(2)}/d</span>
+                </td>
+              </tr>
+            `).join("");
+          }
+        }
+      }
+    });
+  }
+
+  window.renderTenLevelChainSection = renderTenLevelChainSection;
+
+  window.addEventListener("DOMContentLoaded", () => {
+    renderTenLevelChainSection();
+
+    const origRenderBonus = window.renderJoiningAndTeamBonusTables;
+    if (typeof origRenderBonus === "function") {
+      window.renderJoiningAndTeamBonusTables = function() {
+        origRenderBonus.apply(this, arguments);
+        renderTenLevelChainSection();
+      };
+    }
+
+    const origRenderTeam = window.renderTeamHub;
+    if (typeof origRenderTeam === "function") {
+      window.renderTeamHub = function() {
+        origRenderTeam.apply(this, arguments);
+        renderTenLevelChainSection();
+      };
+    }
+
+    const origSync = window.syncUI;
+    if (typeof origSync === "function") {
+      window.syncUI = function() {
+        origSync.apply(this, arguments);
+        renderTenLevelChainSection();
+      };
+    }
+  });
+})();
+</script>
+<script>
+(function() {
+  function removeManualBonusForms() {
+    const wrap = document.getElementById("member-joining-and-team-bonus-wrap");
+    if (!wrap) return;
+    wrap.querySelectorAll("form").forEach(frm => frm.remove());
+  }
+
+  function autoCalcBonusesFromTeamAndDeposits() {
+    if (typeof state === "undefined") return;
+    state.teamMembers = Array.isArray(state.teamMembers) ? state.teamMembers : [];
+    state.joiningBonusHistory = Array.isArray(state.joiningBonusHistory) ? state.joiningBonusHistory : [];
+    state.teamBonusHistory = Array.isArray(state.teamBonusHistory) ? state.teamBonusHistory : [];
+
+    // Derive auto-calculated joining bonus & daily team bonus from teamMembers when history is empty or synced
+    let autoJoin = 0;
+    let autoTeamDaily = 0;
+    const derivedJoinRows = [];
+    const derivedTeamRows = [];
+
+    state.teamMembers.forEach((m, idx) => {
+      const lvl = Math.min(10, Math.max(1, parseInt(m.level || 1, 10) || 1));
+      const ratePct = lvl <= 10 ? (11 - lvl) : 1; // 10% -> 1% step-down for joining bonus
+      const inv = Number(m.investUsd || 0);
+      const jb = m.bonusUsd !== undefined ? Number(m.bonusUsd) : +(inv * (ratePct / 100)).toFixed(2);
+      const dailyProf = Number(m.dailyProfitUsd !== undefined ? m.dailyProfitUsd : (inv * 0.01));
+      const dailyComm = +(dailyProf * 0.10).toFixed(2); // 10% of member's daily income
+
+      autoJoin += jb;
+      autoTeamDaily += dailyComm;
+
+      if (jb > 0) {
+        derivedJoinRows.push({
+          uid: m.uid || `MEM-${idx + 1}`,
+          stepLabel: lvl === 1 ? `Direct Joining (${ratePct}%)` : `Level ${lvl} (${ratePct}%)`,
+          joinAmt: inv,
+          bonusUsd: jb
+        });
+      }
+      if (dailyComm > 0) {
+        const teamTag = lvl === 1 ? "Team A (Level 1 • 10%)" : lvl === 2 ? "Team B (Level 2 • 10%)" : lvl === 3 ? "Team C (Level 3 • 10%)" : `Level ${lvl} (10%)`;
+        derivedTeamRows.push({
+          uid: m.uid || `MEM-${idx + 1}`,
+          teamTag,
+          dailyIncome: dailyProf,
+          teamBonusUsd: dailyComm
+        });
+      }
+    });
+
+    if (!state.joiningBonusHistory.length && derivedJoinRows.length) {
+      state.joiningBonusHistory = derivedJoinRows;
+    }
+    if (!state.teamBonusHistory.length && derivedTeamRows.length) {
+      state.teamBonusHistory = derivedTeamRows;
+    }
+
+    const histJoinSum = (state.joiningBonusHistory || []).reduce((s, x) => s + Number(x.bonusUsd || 0), 0);
+    const histTeamSum = (state.teamBonusHistory || []).reduce((s, x) => s + Number(x.teamBonusUsd || 0), 0);
+
+    const finalJoin = Math.max(Number(state.joiningBonusEarned || 0), +autoJoin.toFixed(2), +histJoinSum.toFixed(2));
+    const finalTeam = Math.max(Number(state.dailyTeamCommissionEarned || 0), +autoTeamDaily.toFixed(2), +histTeamSum.toFixed(2));
+
+    state.joiningBonusEarned = finalJoin;
+    state.dailyTeamCommissionEarned = finalTeam;
+
+    const jbTotEl = document.getElementById("mem-joining-bonus-total");
+    const tbTotEl = document.getElementById("mem-team-bonus-total");
+    const pgJoinEl = document.getElementById("team-page-join-bonus");
+    const pgDailyEl = document.getElementById("team-page-daily-comm");
+    if (jbTotEl) jbTotEl.textContent = `$${finalJoin.toFixed(2)}`;
+    if (tbTotEl) tbTotEl.textContent = `$${finalTeam.toFixed(2)}`;
+    if (pgJoinEl) pgJoinEl.textContent = `$${finalJoin.toFixed(2)}`;
+    if (pgDailyEl) pgDailyEl.textContent = `$${finalTeam.toFixed(2)}/day`;
+  }
+
+  window.addEventListener("DOMContentLoaded", () => {
+    removeManualBonusForms();
+    autoCalcBonusesFromTeamAndDeposits();
+
+    const origRenderBonus = window.renderJoiningAndTeamBonusTables;
+    if (typeof origRenderBonus === "function") {
+      window.renderJoiningAndTeamBonusTables = function() {
+        removeManualBonusForms();
+        origRenderBonus.apply(this, arguments);
+        autoCalcBonusesFromTeamAndDeposits();
+      };
+    }
+
+    const origSync = window.syncUI;
+    if (typeof origSync === "function") {
+      window.syncUI = function() {
+        origSync.apply(this, arguments);
+        removeManualBonusForms();
+        autoCalcBonusesFromTeamAndDeposits();
+      };
+    }
+  });
+})();
+</script>
+<script>
+(function() {
+  const IST_OFFSET_MS = 5.5 * 60 * 60 * 1000;
+
+  function getIstDayKey(dateObj = new Date()) {
+    const ist = new Date(dateObj.getTime() + IST_OFFSET_MS);
+    const y = ist.getUTCFullYear();
+    const m = String(ist.getUTCMonth() + 1).padStart(2, "0");
+    const d = String(ist.getUTCDate()).padStart(2, "0");
+    return `${y}-${m}-${d}`;
+  }
+
+  function getIstClockString(dateObj = new Date()) {
+    const ist = new Date(dateObj.getTime() + IST_OFFSET_MS);
+    const hh = String(ist.getUTCHours()).padStart(2, "0");
+    const mm = String(ist.getUTCMinutes()).padStart(2, "0");
+    const ss = String(ist.getUTCSeconds()).padStart(2, "0");
+    return `${hh}:${mm}:${ss} IST`;
+  }
+
+  function isMemberActiveForBenefits(memObj) {
+    if (!memObj) return false;
+    const hasInvest = Number(memObj.investUsd || memObj.principalUsd || 0) > 0;
+    const hasActiveFlag = Boolean(memObj.active);
+    return hasInvest && hasActiveFlag;
+  }
+
+  // When a member buys a plan or a referral joins & deposits:
+  // - Only active/invested members qualify
+  // - Joining bonus (10% -> 1% step-down) & 10% of plan income are computed & credited to wallet
+  function applyPlanAndReferralImmediateBenefits(planObj, isNewReferralJoin = false) {
+    if (typeof state === "undefined" || !planObj) return;
+    const principal = Number(planObj.principalUsd || 0);
+    if (principal <= 0) return;
+
+    state.user.hasInvested = true;
+    state.user.isActiveMember = true;
+    state.joiningBonusHistory = Array.isArray(state.joiningBonusHistory) ? state.joiningBonusHistory : [];
+    state.teamBonusHistory = Array.isArray(state.teamBonusHistory) ? state.teamBonusHistory : [];
+
+    // 10% commission on the plan's daily income
+    const planDailyIncome = Number(planObj.dailyPayoutUsd || (principal * 0.01));
+    const tenPctPlanIncomeComm = +(planDailyIncome * 0.10).toFixed(4);
+    planObj.ownerCommissionPerDay = tenPctPlanIncomeComm;
+
+    if (isNewReferralJoin) {
+      const refUid = planObj.referralUid || ("NFX-REF-" + Math.floor(100000 + Math.random() * 900000));
+      const refLvl = Math.min(10, Math.max(1, parseInt(planObj.level || 1, 10) || 1));
+      const joinRatePct = refLvl <= 10 ? (11 - refLvl) : 1;
+      const joinBonusUsd = +(principal * (joinRatePct / 100)).toFixed(2);
+
+      state.joiningBonusEarned = +(Number(state.joiningBonusEarned || 0) + joinBonusUsd).toFixed(2);
+      state.user.usdtBalance = +(Number(state.user.usdtBalance || 0) + joinBonusUsd).toFixed(2);
+      state.joiningBonusHistory.unshift({
+        uid: refUid,
+        level: refLvl,
+        stepLabel: refLvl === 1 ? `Direct Joining (${joinRatePct}%)` : `Level ${refLvl} (${joinRatePct}%)`,
+        joinAmt: principal,
+        bonusUsd: joinBonusUsd,
+        time: new Date().toLocaleString()
+      });
+    }
+
+    if (tenPctPlanIncomeComm > 0) {
+      state.dailyTeamCommissionEarned = +(Number(state.dailyTeamCommissionEarned || 0) + tenPctPlanIncomeComm).toFixed(4);
+      state.teamCommissionEarned = +(Number(state.teamCommissionEarned || 0) + tenPctPlanIncomeComm).toFixed(4);
+      state.user.usdtBalance = +(Number(state.user.usdtBalance || 0) + tenPctPlanIncomeComm).toFixed(4);
+      state.teamBonusHistory.unshift({
+        uid: planObj.id || "PLAN-10PCT",
+        level: 1,
+        teamTag: `Plan Income 10% (${planObj.planName || "Plan"})`,
+        dailyIncome: planDailyIncome,
+        teamBonusUsd: tenPctPlanIncomeComm,
+        time: new Date().toLocaleString()
+      });
+    }
+  }
+
+  // Runs once per IST day at 12:00 AM IST (or when triggered for the new IST day)
+  function runMidnightIstDailySettlement(forceRun = false) {
+    if (typeof state === "undefined") return;
+    const todayIst = getIstDayKey(new Date());
+    state.lastIstSettlementDay = state.lastIstSettlementDay || "";
+
+    if (!forceRun && state.lastIstSettlementDay === todayIst) {
+      return;
+    }
+
+    const plans = Array.isArray(state.activePlans) ? state.activePlans : [];
+    let planProfitCredited = 0;
+    let teamCommCredited = 0;
+
+    plans.forEach(p => {
+      const principal = Number(p.principalUsd || 0);
+      const dailyProf = Number(p.dailyPayoutUsd || 0);
+      if (principal > 0 && dailyProf > 0 && Number(p.daysPaid || 0) < Number(p.totalDays || 30)) {
+        p.daysPaid = Number(p.daysPaid || 0) + 1;
+        p.earnedUsd = +(Number(p.earnedUsd || 0) + dailyProf).toFixed(4);
+        state.user.usdtBalance = +(Number(state.user.usdtBalance || 0) + dailyProf).toFixed(4);
+        planProfitCredited = +(planProfitCredited + dailyProf).toFixed(4);
+
+        // 10% commission from plan's daily income
+        const comm10Pct = +(dailyProf * 0.10).toFixed(4);
+        state.dailyTeamCommissionEarned = +(Number(state.dailyTeamCommissionEarned || 0) + comm10Pct).toFixed(4);
+        state.teamCommissionEarned = +(Number(state.teamCommissionEarned || 0) + comm10Pct).toFixed(4);
+        state.user.usdtBalance = +(Number(state.user.usdtBalance || 0) + comm10Pct).toFixed(4);
+        teamCommCredited = +(teamCommCredited + comm10Pct).toFixed(4);
+
+        if (p.daysPaid >= Number(p.totalDays || 30) && !p.unlocked) {
+          p.unlocked = true;
+          state.user.usdtBalance = +(Number(state.user.usdtBalance || 0) + principal).toFixed(4);
+        }
+      }
+    });
+
+    // Active/invested team members daily income 10% commission
+    const teamList = Array.isArray(state.teamMembers) ? state.teamMembers : [];
+    teamList.forEach(m => {
+      if (isMemberActiveForBenefits(m)) {
+        const mDailyInc = Number(m.dailyProfitUsd || (Number(m.investUsd || 0) * 0.01));
+        if (mDailyInc > 0) {
+          const c10 = +(mDailyInc * 0.10).toFixed(4);
+          m.computedDailyComm = +(Number(m.computedDailyComm || 0) + c10).toFixed(4);
+          state.dailyTeamCommissionEarned = +(Number(state.dailyTeamCommissionEarned || 0) + c10).toFixed(4);
+          state.teamCommissionEarned = +(Number(state.teamCommissionEarned || 0) + c10).toFixed(4);
+          state.user.usdtBalance = +(Number(state.user.usdtBalance || 0) + c10).toFixed(4);
+          teamCommCredited = +(teamCommCredited + c10).toFixed(4);
+        }
+      }
+    });
+
+    state.lastIstSettlementDay = todayIst;
+
+    if (planProfitCredited > 0 || teamCommCredited > 0) {
+      if (typeof persistSharedState === "function") persistSharedState();
+      if (typeof window.syncExchangeUserToCloud === "function") window.syncExchangeUserToCloud();
+      if (typeof renderActivePlansTable === "function") renderActivePlansTable();
+      if (typeof renderJoiningAndTeamBonusTables === "function") renderJoiningAndTeamBonusTables();
+      if (typeof syncUI === "function") syncUI();
+      if (typeof notify === "function") {
+        notify(
+          "12:00 AM IST Daily Profit Credited",
+          `Plan Daily Profit: +$${planProfitCredited.toFixed(2)} • 10% Team/Plan Comm: +$${teamCommCredited.toFixed(2)} added to Wallet.`
+        );
+      }
+    }
+  }
+
+  window.runMidnightIstDailySettlement = runMidnightIstDailySettlement;
+
+  // Hook plan enrollment so buying a plan activates 10% of plan income commission & marks member active
+  const origEnrollPlan = window.enrollInvestmentPlan;
+  if (typeof origEnrollPlan === "function") {
+    window.enrollInvestmentPlan = function(tierId) {
+      const prevLen = Array.isArray(state.activePlans) ? state.activePlans.length : 0;
+      const res = origEnrollPlan.apply(this, arguments);
+      const afterLen = Array.isArray(state.activePlans) ? state.activePlans.length : 0;
+      if (afterLen > prevLen && state.activePlans[0]) {
+        applyPlanAndReferralImmediateBenefits(state.activePlans[0], false);
+        if (typeof persistSharedState === "function") persistSharedState();
+        if (typeof renderJoiningAndTeamBonusTables === "function") renderJoiningAndTeamBonusTables();
+        if (typeof syncUI === "function") syncUI();
+      }
+      return res;
+    };
+  }
+
+  // Poll every 15 seconds for 00:00:xx IST (12:00 AM Indian Time)
+  setInterval(() => {
+    const ist = new Date(Date.now() + IST_OFFSET_MS);
+    if (ist.getUTCHours() === 0 && ist.getUTCMinutes() === 0) {
+      runMidnightIstDailySettlement(false);
+    }
+  }, 15000);
+
+  window.addEventListener("DOMContentLoaded", () => {
+    // Also check if a new IST day started while app was closed
+    runMidnightIstDailySettlement(false);
+    console.log("IST Clock active:", getIstClockString(new Date()));
+  });
+})();
+</script>
 </body>
 </html>
