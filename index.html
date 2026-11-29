@@ -1138,11 +1138,15 @@
               <input type="email" id="reg-mail" required placeholder="Enter your email" class="w-full px-4 py-2.5 rounded-xl bg-slate-900 border border-slate-700 text-sm text-white" />
             </div>
             <div>
-              <label class="block text-xs font-bold text-slate-300 mb-1">3. Account Password</label>
+              <label class="block text-xs font-bold text-amber-300 mb-1">3. Invite Code (Sponsor Referral Code / UID)</label>
+              <input type="text" id="reg-invite-code" placeholder="Enter Invite Code (e.g. REFKHRM3C or NFX-XXXXXX)" class="w-full px-4 py-2.5 rounded-xl bg-slate-900 border border-amber-500/50 font-mono text-sm text-amber-200 uppercase focus:outline-none" />
+            </div>
+            <div>
+              <label class="block text-xs font-bold text-slate-300 mb-1">4. Account Password</label>
               <input type="password" id="reg-pass" required placeholder="Create password" class="w-full px-4 py-2.5 rounded-xl bg-slate-900 border border-slate-700 text-sm text-white" />
             </div>
             <div>
-              <label class="block text-xs font-bold text-emerald-400 mb-1">4. Enter 6-Digit Code from Your Google Authenticator App</label>
+              <label class="block text-xs font-bold text-emerald-400 mb-1">5. Enter 6-Digit Code from Your Google Authenticator App</label>
               <input type="text" id="reg-totp" inputmode="numeric" maxlength="6" required placeholder="000000" class="w-full px-4 py-3 rounded-xl bg-slate-950 border border-emerald-500/60 font-mono text-xl tracking-[0.4em] text-center text-emerald-300 focus:outline-none" />
             </div>
             <button type="submit" class="w-full py-3.5 rounded-xl bg-gradient-to-r from-cyan-400 via-blue-500 to-emerald-400 text-slate-950 font-black text-xs uppercase tracking-wider cursor-pointer">
@@ -1180,11 +1184,46 @@
             <input type="text" id="signin-id" required placeholder="NFX-XXXXXX or Username" class="w-full px-4 py-2.5 rounded-xl bg-slate-900 border border-slate-700 text-sm text-white font-mono" />
           </div>
           <div>
-            <label class="block text-xs font-bold text-slate-300 mb-1">Account Password</label>
+            <div class="flex items-center justify-between mb-1">
+              <label class="block text-xs font-bold text-slate-300">Account Password</label>
+              <button type="button" id="forgot-pass-toggle-btn" onclick="openForgotPasswordPanel()" class="text-[11px] font-bold text-amber-300 hover:text-amber-200 underline cursor-pointer">
+                Forgot Password?
+              </button>
+            </div>
             <input type="password" id="signin-pass" required placeholder="Enter your password" class="w-full px-4 py-2.5 rounded-xl bg-slate-900 border border-slate-700 text-sm text-white" />
           </div>
           <button type="submit" class="w-full py-3.5 rounded-xl bg-gradient-to-r from-cyan-400 to-emerald-400 text-slate-950 font-black text-xs uppercase tracking-wider cursor-pointer">
             Sign In to My NFX Account
+          </button>
+        </form>
+
+        <!-- FORGOT PASSWORD RECOVERY FORM (UID + GOOGLE AUTHENTICATOR -> NEW PASSWORD) -->
+        <form id="auth-form-forgot-password" onsubmit="submitForgotPasswordReset(event)" class="hidden max-w-md mx-auto p-5 rounded-2xl bg-slate-950 border border-amber-400/50 space-y-3.5">
+          <div class="flex items-center justify-between border-b border-slate-800 pb-2">
+            <div>
+              <span class="px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 text-[10px] font-bold uppercase">2FA Password Recovery</span>
+              <h4 class="text-sm font-extrabold text-white mt-0.5">Reset Password via UID &amp; Google Authenticator</h4>
+            </div>
+            <button type="button" onclick="closeForgotPasswordPanel()" class="text-xs font-bold text-slate-400 hover:text-cyan-300 underline cursor-pointer">&larr; Back to Sign In</button>
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-300 mb-1">1. Member UID (e.g. NFX-884920)</label>
+            <input type="text" id="fp-uid" required placeholder="Enter Member UID (NFX-XXXXXX)" class="w-full px-4 py-2.5 rounded-xl bg-slate-900 border border-slate-700 font-mono text-sm text-cyan-300 uppercase" />
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-emerald-400 mb-1">2. 6-Digit Google Authenticator Code</label>
+            <input type="text" id="fp-totp" inputmode="numeric" maxlength="6" required placeholder="000000" class="w-full px-4 py-2.5 rounded-xl bg-slate-950 border border-emerald-500/60 font-mono text-lg tracking-[0.35em] text-center text-emerald-300 focus:outline-none" />
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-amber-300 mb-1">3. New Password</label>
+            <input type="password" id="fp-new-pass" required minlength="4" placeholder="Enter new password" class="w-full px-4 py-2.5 rounded-xl bg-slate-900 border border-slate-700 text-sm text-white" />
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-amber-300 mb-1">4. Confirm New Password</label>
+            <input type="password" id="fp-confirm-pass" required minlength="4" placeholder="Re-enter new password" class="w-full px-4 py-2.5 rounded-xl bg-slate-900 border border-slate-700 text-sm text-white" />
+          </div>
+          <button type="submit" class="w-full py-3.5 rounded-xl bg-gradient-to-r from-amber-400 via-emerald-400 to-cyan-400 text-slate-950 font-black text-xs uppercase tracking-wider cursor-pointer">
+            Verify 2FA &amp; Set New Password
           </button>
         </form>
       </div>
@@ -1202,9 +1241,14 @@
               </div>
               <p class="text-xs font-mono text-cyan-300 mt-0.5">Member UID: <strong id="member-id-label">NFX-884920</strong> <button type="button" onclick="copyMemberUidAction()" class="ml-1.5 px-2 py-0.5 rounded bg-cyan-500/20 hover:bg-cyan-500/35 border border-cyan-400/50 text-cyan-200 font-sans font-bold text-[10px] cursor-pointer">Copy UID</button> • External Wallet: <strong id="member-wallet-label" class="text-amber-300">Not Connected</strong></p>
             </div>
-            <div class="text-right font-mono">
-              <span class="text-[10px] uppercase text-slate-400 block">Total Wallet Portfolio Value</span>
-              <span id="member-total-portfolio-usd" class="text-xl font-black text-emerald-400">$0.00 USDT</span>
+            <div class="flex items-center gap-3">
+              <div class="text-right font-mono">
+                <span class="text-[10px] uppercase text-slate-400 block">Total Wallet Portfolio Value</span>
+                <span id="member-total-portfolio-usd" class="text-xl font-black text-emerald-400">$0.00 USDT</span>
+              </div>
+              <button type="button" id="member-logout-btn" onclick="logoutMemberAccount()" class="px-3.5 py-2 rounded-xl bg-rose-500/20 hover:bg-rose-500 text-rose-200 hover:text-white border border-rose-500/60 font-sans font-extrabold text-xs uppercase tracking-wider transition cursor-pointer shrink-0">
+                Logout
+              </button>
             </div>
           </div>
 
@@ -5610,100 +5654,7 @@
 </script>
 
 
-<script>
-(function() {
-  const origAdminSave = window.adminSaveSelectedMemberProfile;
-  window.adminSaveSelectedMemberProfile = async function(e) {
-    if (e && typeof e.preventDefault === "function") e.preventDefault();
-    if (typeof state === "undefined") return;
 
-    const uid = (document.getElementById("adm-edit-uid")?.value || "").trim().toUpperCase();
-    const username = (document.getElementById("adm-edit-username")?.value || "").trim();
-    const walletName = document.getElementById("adm-edit-wallet-name")?.value || null;
-    const walletAddr = (document.getElementById("adm-edit-wallet-addr")?.value || "").trim();
-    const rawFee = parseFloat(document.getElementById("adm-edit-wd-fee")?.value);
-    const feePct = isNaN(rawFee) ? 7 : Math.min(7, Math.max(0, rawFee));
-
-    const usdtBal = Math.max(0, parseFloat(document.getElementById("adm-edit-usdt")?.value) || 0);
-    const bnbBal = Math.max(0, parseFloat(document.getElementById("adm-edit-bnb")?.value) || 0);
-    const nfxBal = Math.max(0, parseFloat(document.getElementById("adm-edit-nfx")?.value) || 0);
-
-    const aCnt = Math.max(0, parseInt(document.getElementById("adm-edit-a-count")?.value || "0", 10));
-    const bCnt = Math.max(0, parseInt(document.getElementById("adm-edit-b-count")?.value || "0", 10));
-    const cCnt = Math.max(0, parseInt(document.getElementById("adm-edit-c-count")?.value || "0", 10));
-
-    if (typeof origAdminSave === "function") {
-      origAdminSave.call(this, { preventDefault: () => {}, target: e && e.target });
-    }
-
-    if (!uid) return;
-
-    const existingRaw = localStorage.getItem(`nfx_account_${uid}`);
-    const savedObj = existingRaw ? JSON.parse(existingRaw) : { ...state.user, memberId: uid, registered: true };
-    const existingTeam = Array.isArray(savedObj.teamMembers) ? [...savedObj.teamMembers] : [];
-
-    const syncLevelBuckets = (lvl, targetCnt) => {
-      const others = existingTeam.filter(x => x.level !== lvl);
-      const currentLvl = existingTeam.filter(x => x.level === lvl);
-      if (currentLvl.length < targetCnt) {
-        const needed = targetCnt - currentLvl.length;
-        for (let i = 0; i < needed; i++) {
-          currentLvl.push({
-            uid: `L${lvl}-${uid.slice(-4)}-${i + 1}`,
-            level: lvl,
-            investUsd: 0,
-            active: false,
-            bonusUsd: 0
-          });
-        }
-      } else if (currentLvl.length > targetCnt) {
-        currentLvl.length = targetCnt;
-      }
-      return [...others, ...currentLvl];
-    };
-
-    let mergedTeam = syncLevelBuckets(1, aCnt);
-    mergedTeam = mergedTeam.filter(x => x.level !== 2).concat(syncLevelBuckets(2, bCnt).filter(x => x.level === 2));
-    mergedTeam = mergedTeam.filter(x => x.level !== 3).concat(syncLevelBuckets(3, cCnt).filter(x => x.level === 3));
-
-    const finalMember = {
-      ...savedObj,
-      registered: true,
-      memberId: uid,
-      username: username || savedObj.username || "Member",
-      connectedWallet: walletName || null,
-      extAddress: walletAddr || savedObj.extAddress || "",
-      withdrawalFeePct: feePct,
-      usdtBalance: usdtBal,
-      bnbBalance: bnbBal,
-      nfxBalance: nfxBal,
-      teamACount: aCnt,
-      teamBCount: bCnt,
-      teamCCount: cCnt,
-      teamMembers: mergedTeam
-    };
-
-    localStorage.setItem(`nfx_account_${uid}`, JSON.stringify(finalMember));
-    if (finalMember.username) {
-      localStorage.setItem(`nfx_user_${finalMember.username.toLowerCase()}`, JSON.stringify(finalMember));
-    }
-
-    if (!state.user.memberId || String(state.user.memberId).toUpperCase() === uid) {
-      Object.assign(state.user, finalMember);
-      state.teamMembers = mergedTeam;
-      if (typeof renderTeamHub === "function") renderTeamHub();
-      if (typeof refreshWalletConnectCards === "function") refreshWalletConnectCards();
-      if (typeof syncUI === "function") syncUI();
-    }
-
-    if (typeof window.syncExchangeUserToCloud === "function") {
-      try {
-        await window.syncExchangeUserToCloud();
-      } catch (_) {}
-    }
-  };
-})();
-</script>
 
 
 <script>
@@ -13214,185 +13165,1563 @@
   });
 })();
 </script>
-<script>
-(function() {
-  const IST_OFFSET_MS = 5.5 * 60 * 60 * 1000;
 
-  function getIstDayKey(dateObj = new Date()) {
-    const ist = new Date(dateObj.getTime() + IST_OFFSET_MS);
-    const y = ist.getUTCFullYear();
-    const m = String(ist.getUTCMonth() + 1).padStart(2, "0");
-    const d = String(ist.getUTCDate()).padStart(2, "0");
-    return `${y}-${m}-${d}`;
+
+<script type="module">
+  import { initializeApp, getApps } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js";
+  import {
+    getFirestore,
+    collection,
+    doc,
+    getDoc,
+    getDocs,
+    setDoc,
+    onSnapshot,
+    serverTimestamp
+  } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js";
+
+  const fbCfgUnified = {
+    apiKey: "AIzaSyDySzFHHqDRsnX4zsdr1UqXuteu9uEtr7w",
+    authDomain: "nfx-trading-exchange.firebaseapp.com",
+    projectId: "nfx-trading-exchange",
+    storageBucket: "nfx-trading-exchange.firebasestorage.app",
+    messagingSenderId: "583170875206",
+    appId: "1:583170875206:web:b67add2c3c74572a1b47b7"
+  };
+
+  const appUnified = getApps().length ? getApps()[0] : initializeApp(fbCfgUnified);
+  const dbUnified = getFirestore(appUnified);
+
+  const IST_OFFSET = 5.5 * 60 * 60 * 1000;
+  function getIstDayStr(d = new Date()) {
+    const ist = new Date(d.getTime() + IST_OFFSET);
+    return `${ist.getUTCFullYear()}-${String(ist.getUTCMonth() + 1).padStart(2, "0")}-${String(ist.getUTCDate()).padStart(2, "0")}`;
   }
 
-  function getIstClockString(dateObj = new Date()) {
-    const ist = new Date(dateObj.getTime() + IST_OFFSET_MS);
-    const hh = String(ist.getUTCHours()).padStart(2, "0");
-    const mm = String(ist.getUTCMinutes()).padStart(2, "0");
-    const ss = String(ist.getUTCSeconds()).padStart(2, "0");
-    return `${hh}:${mm}:${ss} IST`;
+  function normUidKey(v) {
+    return String(v || "").trim().replace(/^@/, "").toUpperCase();
   }
 
-  function isMemberActiveForBenefits(memObj) {
-    if (!memObj) return false;
-    const hasInvest = Number(memObj.investUsd || memObj.principalUsd || 0) > 0;
-    const hasActiveFlag = Boolean(memObj.active);
-    return hasInvest && hasActiveFlag;
+  function rateForLevel10(lvl) {
+    const n = parseInt(lvl, 10);
+    return (n >= 1 && n <= 10) ? (11 - n) : 0;
   }
 
-  // When a member buys a plan or a referral joins & deposits:
-  // - Only active/invested members qualify
-  // - Joining bonus (10% -> 1% step-down) & 10% of plan income are computed & credited to wallet
-  function applyPlanAndReferralImmediateBenefits(planObj, isNewReferralJoin = false) {
-    if (typeof state === "undefined" || !planObj) return;
-    const principal = Number(planObj.principalUsd || 0);
-    if (principal <= 0) return;
+  // Safe merge helper that preserves all existing member data without overwriting with blanks
+  function mergeMemberRecordsSafely(olderObj, newerObj) {
+    const a = olderObj || {};
+    const b = newerObj || {};
+    const merged = { ...a, ...b };
+    merged.activePlans = (Array.isArray(b.activePlans) && b.activePlans.length)
+      ? b.activePlans
+      : (Array.isArray(a.activePlans) ? a.activePlans : []);
+    merged.teamMembers = (Array.isArray(b.teamMembers) && b.teamMembers.length)
+      ? b.teamMembers
+      : (Array.isArray(a.teamMembers) ? a.teamMembers : []);
+    merged.referralJoinHistory = (Array.isArray(b.referralJoinHistory) && b.referralJoinHistory.length)
+      ? b.referralJoinHistory
+      : (Array.isArray(a.referralJoinHistory) ? a.referralJoinHistory : []);
+    merged.joiningBonusHistory = (Array.isArray(b.joiningBonusHistory) && b.joiningBonusHistory.length)
+      ? b.joiningBonusHistory
+      : (Array.isArray(a.joiningBonusHistory) ? a.joiningBonusHistory : []);
+    merged.teamBonusHistory = (Array.isArray(b.teamBonusHistory) && b.teamBonusHistory.length)
+      ? b.teamBonusHistory
+      : (Array.isArray(a.teamBonusHistory) ? a.teamBonusHistory : []);
+    return merged;
+  }
 
-    state.user.hasInvested = true;
-    state.user.isActiveMember = true;
-    state.joiningBonusHistory = Array.isArray(state.joiningBonusHistory) ? state.joiningBonusHistory : [];
-    state.teamBonusHistory = Array.isArray(state.teamBonusHistory) ? state.teamBonusHistory : [];
+  async function saveTargetMemberUnified(uid, memberObj) {
+    const u = normUidKey(uid);
+    if (!u || !memberObj) return;
 
-    // 10% commission on the plan's daily income
-    const planDailyIncome = Number(planObj.dailyPayoutUsd || (principal * 0.01));
-    const tenPctPlanIncomeComm = +(planDailyIncome * 0.10).toFixed(4);
-    planObj.ownerCommissionPerDay = tenPctPlanIncomeComm;
+    let localExisting = {};
+    try {
+      const raw = localStorage.getItem(`nfx_account_${u}`);
+      if (raw) localExisting = JSON.parse(raw) || {};
+    } catch (_) {}
 
-    if (isNewReferralJoin) {
-      const refUid = planObj.referralUid || ("NFX-REF-" + Math.floor(100000 + Math.random() * 900000));
-      const refLvl = Math.min(10, Math.max(1, parseInt(planObj.level || 1, 10) || 1));
-      const joinRatePct = refLvl <= 10 ? (11 - refLvl) : 1;
-      const joinBonusUsd = +(principal * (joinRatePct / 100)).toFixed(2);
+    const merged = mergeMemberRecordsSafely(localExisting, {
+      ...memberObj,
+      registered: true,
+      memberId: u,
+      uid: u,
+      usdtBalance: Number(memberObj.usdtBalance ?? localExisting.usdtBalance ?? 0),
+      bnbBalance: Number(memberObj.bnbBalance ?? localExisting.bnbBalance ?? 0),
+      nfxBalance: Number(memberObj.nfxBalance ?? localExisting.nfxBalance ?? 0),
+      joiningBonusEarned: Number(memberObj.joiningBonusEarned ?? localExisting.joiningBonusEarned ?? 0),
+      dailyTeamCommissionEarned: Number(memberObj.dailyTeamCommissionEarned ?? localExisting.dailyTeamCommissionEarned ?? 0),
+      teamCommissionEarned: Number(memberObj.teamCommissionEarned ?? localExisting.teamCommissionEarned ?? 0)
+    });
 
-      state.joiningBonusEarned = +(Number(state.joiningBonusEarned || 0) + joinBonusUsd).toFixed(2);
-      state.user.usdtBalance = +(Number(state.user.usdtBalance || 0) + joinBonusUsd).toFixed(2);
-      state.joiningBonusHistory.unshift({
-        uid: refUid,
-        level: refLvl,
-        stepLabel: refLvl === 1 ? `Direct Joining (${joinRatePct}%)` : `Level ${refLvl} (${joinRatePct}%)`,
-        joinAmt: principal,
-        bonusUsd: joinBonusUsd,
-        time: new Date().toLocaleString()
-      });
+    try {
+      localStorage.setItem(`nfx_account_${u}`, JSON.stringify(merged));
+      if (merged.username) {
+        localStorage.setItem(`nfx_user_${String(merged.username).trim().toLowerCase()}`, JSON.stringify(merged));
+      }
+      if (typeof state !== "undefined" && state.user && normUidKey(state.user.memberId) === u) {
+        Object.assign(state.user, merged);
+        state.activePlans = merged.activePlans;
+        state.teamMembers = merged.teamMembers;
+        state.referralJoinHistory = merged.referralJoinHistory;
+        state.joiningBonusHistory = merged.joiningBonusHistory;
+        state.teamBonusHistory = merged.teamBonusHistory;
+        state.teamStatsOverride = merged.teamStatsOverride || state.teamStatsOverride || null;
+        state.joiningBonusEarned = merged.joiningBonusEarned;
+        state.dailyTeamCommissionEarned = merged.dailyTeamCommissionEarned;
+        state.teamCommissionEarned = merged.teamCommissionEarned;
+      }
+    } catch (_) {}
+
+    try {
+      await setDoc(doc(dbUnified, "users", u), {
+        ...merged,
+        updatedAt: serverTimestamp()
+      }, { merge: true });
+      if (merged.referralCode) {
+        await setDoc(doc(dbUnified, "referralCodes", normUidKey(merged.referralCode)), {
+          uid: u,
+          username: merged.username || u,
+          referralCode: normUidKey(merged.referralCode),
+          updatedAt: serverTimestamp()
+        }, { merge: true });
+      }
+    } catch (err) {
+      console.warn("Firestore saveTargetMemberUnified:", err);
+    }
+    return merged;
+  }
+
+  async function fetchTargetMemberUnified(uidOrCode) {
+    const key = normUidKey(uidOrCode);
+    if (!key) return null;
+    let resolvedUid = key;
+
+    if (!resolvedUid.startsWith("NFX-")) {
+      try {
+        const rSnap = await getDoc(doc(dbUnified, "referralCodes", key));
+        if (rSnap.exists() && rSnap.data().uid) resolvedUid = normUidKey(rSnap.data().uid);
+      } catch (_) {}
+      if (!resolvedUid.startsWith("NFX-")) {
+        try {
+          for (let i = 0; i < localStorage.length; i++) {
+            const k = localStorage.key(i);
+            if (k && k.startsWith("nfx_account_")) {
+              const obj = JSON.parse(localStorage.getItem(k) || "{}");
+              if (normUidKey(obj.referralCode) === key || normUidKey(obj.username) === key) {
+                resolvedUid = normUidKey(obj.memberId);
+                break;
+              }
+            }
+          }
+        } catch (_) {}
+      }
     }
 
-    if (tenPctPlanIncomeComm > 0) {
-      state.dailyTeamCommissionEarned = +(Number(state.dailyTeamCommissionEarned || 0) + tenPctPlanIncomeComm).toFixed(4);
-      state.teamCommissionEarned = +(Number(state.teamCommissionEarned || 0) + tenPctPlanIncomeComm).toFixed(4);
-      state.user.usdtBalance = +(Number(state.user.usdtBalance || 0) + tenPctPlanIncomeComm).toFixed(4);
-      state.teamBonusHistory.unshift({
-        uid: planObj.id || "PLAN-10PCT",
-        level: 1,
-        teamTag: `Plan Income 10% (${planObj.planName || "Plan"})`,
-        dailyIncome: planDailyIncome,
-        teamBonusUsd: tenPctPlanIncomeComm,
-        time: new Date().toLocaleString()
-      });
-    }
+    let localObj = null;
+    try {
+      const raw = localStorage.getItem(`nfx_account_${resolvedUid}`);
+      if (raw) localObj = JSON.parse(raw);
+    } catch (_) {}
+
+    try {
+      const snap = await getDoc(doc(dbUnified, "users", resolvedUid));
+      if (snap.exists()) {
+        const merged = mergeMemberRecordsSafely(localObj, snap.data());
+        localStorage.setItem(`nfx_account_${resolvedUid}`, JSON.stringify(merged));
+        return merged;
+      }
+    } catch (_) {}
+
+    return localObj;
   }
 
-  // Runs once per IST day at 12:00 AM IST (or when triggered for the new IST day)
-  function runMidnightIstDailySettlement(forceRun = false) {
+  // Trigger all auto-calculation & UI sync routines cleanly in one pass
+  function refreshAllAutoCalculationsAndUI() {
+    if (typeof window.renderActivePlansTable === "function") window.renderActivePlansTable();
+    if (typeof window.renderTeamHub === "function") window.renderTeamHub();
+    if (typeof window.refreshSeparateTeamAndMembersUI === "function") window.refreshSeparateTeamAndMembersUI();
+    if (typeof window.renderJoiningAndTeamBonusTables === "function") window.renderJoiningAndTeamBonusTables();
+    if (typeof window.renderTenLevelChainSection === "function") window.renderTenLevelChainSection();
+    if (typeof window.renderMemberHistories === "function") window.renderMemberHistories();
+    if (typeof window.syncUI === "function") window.syncUI();
+  }
+
+  // 1. Authoritative Admin Save Selected Member Profile (fixes Save button & syncs every field to member ID)
+  window.adminSaveSelectedMemberProfile = async function(e) {
+    if (e && typeof e.preventDefault === "function") e.preventDefault();
     if (typeof state === "undefined") return;
-    const todayIst = getIstDayKey(new Date());
-    state.lastIstSettlementDay = state.lastIstSettlementDay || "";
 
-    if (!forceRun && state.lastIstSettlementDay === todayIst) {
+    if (typeof window.upgradeAdminEditorWithFullTeamAndCommissionFields === "function") {
+      window.upgradeAdminEditorWithFullTeamAndCommissionFields();
+    }
+
+    const uid = normUidKey(document.getElementById("adm-edit-uid")?.value);
+    if (!uid) {
+      if (typeof window.triggerSystemPopup === "function") {
+        window.triggerSystemPopup("Select Member First", "Search or select a Member UID before saving.", "error");
+      }
       return;
     }
 
+    const username = (document.getElementById("adm-edit-username")?.value || "").trim();
+    const walletName = document.getElementById("adm-edit-wallet-name")?.value || null;
+    const walletAddr = (document.getElementById("adm-edit-wallet-addr")?.value || "").trim();
+    const rawFee = parseFloat(document.getElementById("adm-edit-wd-fee")?.value);
+    const feePct = isNaN(rawFee) ? 7 : Math.min(7, Math.max(0, rawFee));
+
+    let usdtBal = Math.max(0, parseFloat(document.getElementById("adm-edit-usdt")?.value) || 0);
+    const bnbBal = Math.max(0, parseFloat(document.getElementById("adm-edit-bnb")?.value) || 0);
+    const nfxBal = Math.max(0, parseFloat(document.getElementById("adm-edit-nfx")?.value) || 0);
+
+    const aAct = Math.max(0, parseInt(document.getElementById("adm-edit-a-active")?.value || "0", 10));
+    const aInact = Math.max(0, parseInt(document.getElementById("adm-edit-a-inactive")?.value || "0", 10));
+    const bAct = Math.max(0, parseInt(document.getElementById("adm-edit-b-active")?.value || "0", 10));
+    const bInact = Math.max(0, parseInt(document.getElementById("adm-edit-b-inactive")?.value || "0", 10));
+    const cAct = Math.max(0, parseInt(document.getElementById("adm-edit-c-active")?.value || "0", 10));
+    const cInact = Math.max(0, parseInt(document.getElementById("adm-edit-c-inactive")?.value || "0", 10));
+
+    const totAct = Math.max(aAct + bAct + cAct, parseInt(document.getElementById("adm-edit-total-active")?.value || "0", 10));
+    const totInact = Math.max(aInact + bInact + cInact, parseInt(document.getElementById("adm-edit-total-inactive")?.value || "0", 10));
+
+    const dailyCommUsd = Math.max(0, parseFloat(document.getElementById("adm-edit-daily-comm")?.value) || 0);
+    const joiningBonusUsd = Math.max(0, parseFloat(document.getElementById("adm-edit-join-bonus")?.value) || 0);
+
+    const planName = (document.getElementById("adm-edit-plan-name")?.value || "").trim();
+    const planPrincipal = Math.max(0, parseFloat(document.getElementById("adm-edit-plan-principal")?.value) || 0);
+    const planDays = Math.max(1, parseInt(document.getElementById("adm-edit-plan-days")?.value || "30", 10));
+
+    const existing = (await fetchTargetMemberUnified(uid)) || { memberId: uid, registered: true };
+
+    // Credit any newly set/increased Joining Bonus directly into Wallet (`usdtBalance`)
+    const prevCreditedJb = Number(existing.lastCreditedJoiningBonusUsd ?? existing.joiningBonusEarned ?? 0);
+    const jbDelta = +(joiningBonusUsd - prevCreditedJb).toFixed(2);
+    if (jbDelta > 0) {
+      usdtBal = +(usdtBal + jbDelta).toFixed(2);
+      const usdtInp = document.getElementById("adm-edit-usdt");
+      if (usdtInp) usdtInp.value = usdtBal.toFixed(2);
+    }
+
+    const overridePayload = {
+      aActive: aAct,
+      aInactive: aInact,
+      bActive: bAct,
+      bInactive: bInact,
+      cActive: cAct,
+      cInactive: cInact,
+      totalActive: totAct,
+      totalInactive: totInact,
+      dailyCommissionUsd: dailyCommUsd,
+      joiningBonusUsd: joiningBonusUsd
+    };
+
+    // Preserve real joined downline members while syncing A/B/C counts cleanly
+    const existingRealMembers = Array.isArray(existing.teamMembers)
+      ? existing.teamMembers.filter(m => !/^NFX-[123][AI]\d{3}$/.test(String(m.uid || "")))
+      : [];
+
+    const rebuiltRoster = [...existingRealMembers];
+    const fillMissingRows = (lvl, actTarget, inactTarget) => {
+      const r = rateForLevel10(lvl);
+      const curAct = rebuiltRoster.filter(x => Number(x.level) === lvl && x.active).length;
+      const curInact = rebuiltRoster.filter(x => Number(x.level) === lvl && !x.active).length;
+      for (let i = curAct + 1; i <= actTarget; i++) {
+        rebuiltRoster.push({
+          uid: `NFX-${lvl}A${String(i).padStart(3, "0")}`,
+          level: lvl,
+          active: true,
+          investUsd: 100,
+          dailyProfitUsd: 1.0,
+          bonusUsd: +(100 * r / 100).toFixed(2)
+        });
+      }
+      for (let j = curInact + 1; j <= inactTarget; j++) {
+        rebuiltRoster.push({
+          uid: `NFX-${lvl}I${String(j).padStart(3, "0")}`,
+          level: lvl,
+          active: false,
+          investUsd: 0,
+          dailyProfitUsd: 0,
+          bonusUsd: 0
+        });
+      }
+    };
+    fillMissingRows(1, aAct, aInact);
+    fillMissingRows(2, bAct, bInact);
+    fillMissingRows(3, cAct, cInact);
+
+    let plansArr = Array.isArray(existing.activePlans) ? [...existing.activePlans] : [];
+    if (planName && planPrincipal > 0) {
+      const dailyPayoutUsd = +(planPrincipal * 0.01).toFixed(4);
+      const firstExisting = plansArr[0] || {};
+      plansArr = [{
+        id: firstExisting.id || ("PLN-ADM-" + Math.floor(1000 + Math.random() * 9000)),
+        planName,
+        asset: firstExisting.asset || "USDT",
+        principalUsd: planPrincipal,
+        dailyPayoutUsd,
+        totalDays: planDays,
+        daysPaid: Number(firstExisting.daysPaid || 0),
+        earnedUsd: Number(firstExisting.earnedUsd || 0),
+        unlocked: false,
+        lastPaidIstDay: firstExisting.lastPaidIstDay || ""
+      }, ...plansArr.slice(1)];
+    }
+
+    const jbHist = Array.isArray(existing.joiningBonusHistory) ? [...existing.joiningBonusHistory] : [];
+    if (jbDelta > 0) {
+      jbHist.unshift({
+        uid,
+        level: 1,
+        stepLabel: "Admin Credited Joining Bonus",
+        joinAmt: joiningBonusUsd,
+        bonusUsd: jbDelta,
+        time: new Date().toLocaleString()
+      });
+    }
+
+    const updatedPayload = {
+      ...existing,
+      registered: true,
+      memberId: uid,
+      uid,
+      username: username || existing.username || "Member",
+      connectedWallet: walletName || null,
+      extAddress: walletAddr || existing.extAddress || "",
+      withdrawalFeePct: feePct,
+      usdtBalance: usdtBal,
+      bnbBalance: bnbBal,
+      nfxBalance: nfxBal,
+      teamACount: aAct + aInact,
+      teamBCount: bAct + bInact,
+      teamCCount: cAct + cInact,
+      teamStatsOverride: overridePayload,
+      teamMembers: rebuiltRoster,
+      activePlans: plansArr,
+      joiningBonusEarned: joiningBonusUsd,
+      lastCreditedJoiningBonusUsd: joiningBonusUsd,
+      dailyTeamCommissionEarned: dailyCommUsd,
+      teamCommissionEarned: +(joiningBonusUsd + dailyCommUsd).toFixed(4),
+      joiningBonusHistory: jbHist,
+      hasInvested: Boolean(plansArr.length > 0 || usdtBal > 0 || existing.hasInvested),
+      isActiveMember: Boolean(plansArr.length > 0 || usdtBal > 0 || existing.isActiveMember)
+    };
+
+    await saveTargetMemberUnified(uid, updatedPayload);
+
+    if (typeof window.renderAdminMemberDirectory === "function") window.renderAdminMemberDirectory();
+    if (typeof window.renderAdminTables === "function") window.renderAdminTables();
+    refreshAllAutoCalculationsAndUI();
+
+    if (typeof window.triggerSystemPopup === "function") {
+      window.triggerSystemPopup(
+        "Saved & Synced to Member!",
+        `@${updatedPayload.username} (${uid}) • Wallet USDT: $${usdtBal.toFixed(2)} • Joining Bonus: $${joiningBonusUsd.toFixed(2)} • Active Plans: ${plansArr.length}.`
+      );
+    }
+  };
+
+  // 2. Single Authoritative 12:00 AM IST Daily Plan Settlement (zero duplicate runs)
+  async function settleMemberActivePlansIst(forceImmediate = false) {
+    if (typeof state === "undefined" || !state.user || !state.user.memberId) return;
+    const uid = normUidKey(state.user.memberId);
+    const todayIst = getIstDayStr(new Date());
+
+    const latestDoc = await fetchTargetMemberUnified(uid);
+    if (latestDoc && Array.isArray(latestDoc.activePlans) && latestDoc.activePlans.length) {
+      state.activePlans = latestDoc.activePlans;
+    }
+
     const plans = Array.isArray(state.activePlans) ? state.activePlans : [];
-    let planProfitCredited = 0;
-    let teamCommCredited = 0;
+    if (!plans.length) return;
+
+    let totalPlanProfit = 0;
+    let totalOwner10Pct = 0;
+    let changed = false;
 
     plans.forEach(p => {
       const principal = Number(p.principalUsd || 0);
-      const dailyProf = Number(p.dailyPayoutUsd || 0);
-      if (principal > 0 && dailyProf > 0 && Number(p.daysPaid || 0) < Number(p.totalDays || 30)) {
-        p.daysPaid = Number(p.daysPaid || 0) + 1;
-        p.earnedUsd = +(Number(p.earnedUsd || 0) + dailyProf).toFixed(4);
-        state.user.usdtBalance = +(Number(state.user.usdtBalance || 0) + dailyProf).toFixed(4);
-        planProfitCredited = +(planProfitCredited + dailyProf).toFixed(4);
+      const dailyPayout = Number(p.dailyPayoutUsd || +(principal * 0.01).toFixed(4));
+      const totalDays = Number(p.totalDays || 30);
+      const daysPaid = Number(p.daysPaid || 0);
+      if (principal <= 0 || dailyPayout <= 0 || p.unlocked || daysPaid >= totalDays) return;
 
-        // 10% commission from plan's daily income
-        const comm10Pct = +(dailyProf * 0.10).toFixed(4);
-        state.dailyTeamCommissionEarned = +(Number(state.dailyTeamCommissionEarned || 0) + comm10Pct).toFixed(4);
-        state.teamCommissionEarned = +(Number(state.teamCommissionEarned || 0) + comm10Pct).toFixed(4);
-        state.user.usdtBalance = +(Number(state.user.usdtBalance || 0) + comm10Pct).toFixed(4);
-        teamCommCredited = +(teamCommCredited + comm10Pct).toFixed(4);
+      if (forceImmediate || p.lastPaidIstDay !== todayIst) {
+        p.daysPaid = daysPaid + 1;
+        p.earnedUsd = +(Number(p.earnedUsd || 0) + dailyPayout).toFixed(4);
+        p.lastPaidIstDay = todayIst;
+        state.user.usdtBalance = +(Number(state.user.usdtBalance || 0) + dailyPayout).toFixed(4);
+        totalPlanProfit = +(totalPlanProfit + dailyPayout).toFixed(4);
 
-        if (p.daysPaid >= Number(p.totalDays || 30) && !p.unlocked) {
+        const c10 = +(dailyPayout * 0.10).toFixed(4);
+        state.dailyTeamCommissionEarned = +(Number(state.dailyTeamCommissionEarned || 0) + c10).toFixed(4);
+        state.teamCommissionEarned = +(Number(state.teamCommissionEarned || 0) + c10).toFixed(4);
+        state.user.usdtBalance = +(Number(state.user.usdtBalance || 0) + c10).toFixed(4);
+        totalOwner10Pct = +(totalOwner10Pct + c10).toFixed(4);
+
+        if (p.daysPaid >= totalDays) {
           p.unlocked = true;
           state.user.usdtBalance = +(Number(state.user.usdtBalance || 0) + principal).toFixed(4);
         }
+        changed = true;
       }
     });
 
-    // Active/invested team members daily income 10% commission
-    const teamList = Array.isArray(state.teamMembers) ? state.teamMembers : [];
-    teamList.forEach(m => {
-      if (isMemberActiveForBenefits(m)) {
-        const mDailyInc = Number(m.dailyProfitUsd || (Number(m.investUsd || 0) * 0.01));
-        if (mDailyInc > 0) {
-          const c10 = +(mDailyInc * 0.10).toFixed(4);
-          m.computedDailyComm = +(Number(m.computedDailyComm || 0) + c10).toFixed(4);
-          state.dailyTeamCommissionEarned = +(Number(state.dailyTeamCommissionEarned || 0) + c10).toFixed(4);
-          state.teamCommissionEarned = +(Number(state.teamCommissionEarned || 0) + c10).toFixed(4);
-          state.user.usdtBalance = +(Number(state.user.usdtBalance || 0) + c10).toFixed(4);
-          teamCommCredited = +(teamCommCredited + c10).toFixed(4);
-        }
-      }
-    });
-
-    state.lastIstSettlementDay = todayIst;
-
-    if (planProfitCredited > 0 || teamCommCredited > 0) {
-      if (typeof persistSharedState === "function") persistSharedState();
-      if (typeof window.syncExchangeUserToCloud === "function") window.syncExchangeUserToCloud();
-      if (typeof renderActivePlansTable === "function") renderActivePlansTable();
-      if (typeof renderJoiningAndTeamBonusTables === "function") renderJoiningAndTeamBonusTables();
-      if (typeof syncUI === "function") syncUI();
+    if (changed) {
+      state.lastIstSettlementDay = todayIst;
+      await saveTargetMemberUnified(uid, {
+        ...state.user,
+        activePlans: plans,
+        dailyTeamCommissionEarned: state.dailyTeamCommissionEarned,
+        teamCommissionEarned: state.teamCommissionEarned
+      });
+      refreshAllAutoCalculationsAndUI();
       if (typeof notify === "function") {
         notify(
-          "12:00 AM IST Daily Profit Credited",
-          `Plan Daily Profit: +$${planProfitCredited.toFixed(2)} • 10% Team/Plan Comm: +$${teamCommCredited.toFixed(2)} added to Wallet.`
+          "12:00 AM IST Daily Profit Credited!",
+          `+$${totalPlanProfit.toFixed(2)} Plan Profit + $${totalOwner10Pct.toFixed(2)} (10% Comm) added to Wallet.`
         );
       }
     }
   }
 
-  window.runMidnightIstDailySettlement = runMidnightIstDailySettlement;
+  window.settleMemberActivePlansIst = settleMemberActivePlansIst;
 
-  // Hook plan enrollment so buying a plan activates 10% of plan income commission & marks member active
-  const origEnrollPlan = window.enrollInvestmentPlan;
-  if (typeof origEnrollPlan === "function") {
-    window.enrollInvestmentPlan = function(tierId) {
-      const prevLen = Array.isArray(state.activePlans) ? state.activePlans.length : 0;
-      const res = origEnrollPlan.apply(this, arguments);
-      const afterLen = Array.isArray(state.activePlans) ? state.activePlans.length : 0;
-      if (afterLen > prevLen && state.activePlans[0]) {
-        applyPlanAndReferralImmediateBenefits(state.activePlans[0], false);
-        if (typeof persistSharedState === "function") persistSharedState();
-        if (typeof renderJoiningAndTeamBonusTables === "function") renderJoiningAndTeamBonusTables();
-        if (typeof syncUI === "function") syncUI();
+  // 3. Backfill Previously Registered Referrals (Level 1 -> Level 10) + Auto-Calculate Joining & Team Bonuses
+  async function backfillPreviouslyRegisteredReferrals() {
+    if (typeof state === "undefined" || !state.user || !state.user.memberId) return;
+    const myUid = normUidKey(state.user.memberId);
+    const myCode = normUidKey(state.user.referralCode);
+    if (!myUid) return;
+
+    const allUsersMap = new Map();
+    try {
+      for (let i = 0; i < localStorage.length; i++) {
+        const k = localStorage.key(i);
+        if (k && k.startsWith("nfx_account_")) {
+          const obj = JSON.parse(localStorage.getItem(k) || "{}");
+          const u = normUidKey(obj.memberId || obj.uid);
+          if (u && u !== myUid) allUsersMap.set(u, obj);
+        }
+      }
+    } catch (_) {}
+
+    try {
+      const snapAll = await getDocs(collection(dbUnified, "users"));
+      snapAll.forEach(dSnap => {
+        const d = dSnap.data() || {};
+        const u = normUidKey(d.memberId || d.uid || dSnap.id);
+        if (u && u !== myUid) {
+          allUsersMap.set(u, mergeMemberRecordsSafely(allUsersMap.get(u), { ...d, memberId: u }));
+        }
+      });
+    } catch (_) {}
+
+    if (!allUsersMap.size) return;
+
+    const idToUid = new Map();
+    idToUid.set(myUid, myUid);
+    if (myCode) idToUid.set(myCode, myUid);
+    if (state.user.username) idToUid.set(normUidKey(state.user.username), myUid);
+
+    allUsersMap.forEach((uObj, uId) => {
+      idToUid.set(uId, uId);
+      if (uObj.referralCode) idToUid.set(normUidKey(uObj.referralCode), uId);
+      if (uObj.username) idToUid.set(normUidKey(uObj.username), uId);
+    });
+
+    const childrenBySponsor = new Map();
+    allUsersMap.forEach((uObj) => {
+      const rawRef = normUidKey(uObj.referredBy);
+      if (!rawRef || rawRef === "DIRECT") return;
+      const sponsorUid = idToUid.get(rawRef) || rawRef;
+      if (!childrenBySponsor.has(sponsorUid)) childrenBySponsor.set(sponsorUid, []);
+      childrenBySponsor.get(sponsorUid).push(uObj);
+    });
+
+    const visited = new Set([myUid]);
+    let frontier = [{ uid: myUid, level: 0 }];
+    const discovered = [];
+
+    while (frontier.length > 0) {
+      const nextFrontier = [];
+      for (const node of frontier) {
+        if (node.level >= 10) continue;
+        for (const child of (childrenBySponsor.get(node.uid) || [])) {
+          const cUid = normUidKey(child.memberId || child.uid);
+          if (!cUid || visited.has(cUid)) continue;
+          visited.add(cUid);
+          const lvl = node.level + 1;
+          discovered.push({ member: child, level: lvl });
+          nextFrontier.push({ uid: cUid, level: lvl });
+        }
+      }
+      frontier = nextFrontier;
+    }
+
+    if (!discovered.length) return;
+
+    state.teamMembers = Array.isArray(state.teamMembers) ? state.teamMembers : [];
+    state.referralJoinHistory = Array.isArray(state.referralJoinHistory) ? state.referralJoinHistory : [];
+
+    let newlyCreditedJoin = 0;
+    let newlyCreditedDaily = 0;
+    let mutated = false;
+
+    discovered.forEach(({ member, level }) => {
+      const cUid = normUidKey(member.memberId || member.uid);
+      const cName = String(member.username || cUid).trim().replace(/^@/, "");
+      const ratePct = rateForLevel10(level);
+
+      const plans = Array.isArray(member.activePlans) ? member.activePlans : [];
+      const planInvest = plans.reduce((s, p) => s + Number(p.principalUsd || 0), 0);
+      const totalInvest = Math.max(planInvest, Number(member.totalInvestUsd || 0), Number(member.usdtBalance || 0));
+      const isActive = Boolean(totalInvest > 0 || plans.length > 0 || member.isActiveMember);
+
+      const expectedJoinBonus = +(totalInvest * (ratePct / 100)).toFixed(2);
+      const memberDailyProfit = plans.length
+        ? plans.reduce((s, p) => s + Number(p.dailyPayoutUsd || (Number(p.principalUsd || 0) * 0.01)), 0)
+        : +(totalInvest * 0.01).toFixed(4);
+      const expectedDailyComm = +(memberDailyProfit * 0.10).toFixed(4);
+
+      const idx = state.teamMembers.findIndex(x => normUidKey(x.uid) === cUid);
+      if (idx === -1) {
+        state.teamMembers.unshift({
+          uid: cUid,
+          username: cName,
+          level,
+          ratePct,
+          referredBy: normUidKey(member.referredBy) || myCode || myUid,
+          investUsd: totalInvest,
+          dailyProfitUsd: memberDailyProfit,
+          computedDailyComm: expectedDailyComm,
+          active: isActive,
+          bonusUsd: expectedJoinBonus,
+          joinedAt: member.joinedAt || new Date().toLocaleString()
+        });
+        newlyCreditedJoin = +(newlyCreditedJoin + expectedJoinBonus).toFixed(2);
+        newlyCreditedDaily = +(newlyCreditedDaily + expectedDailyComm).toFixed(4);
+        mutated = true;
+      } else {
+        const cur = state.teamMembers[idx];
+        if (expectedJoinBonus > Number(cur.bonusUsd || 0)) {
+          newlyCreditedJoin = +(newlyCreditedJoin + (expectedJoinBonus - Number(cur.bonusUsd || 0))).toFixed(2);
+          cur.bonusUsd = expectedJoinBonus;
+          mutated = true;
+        }
+        if (expectedDailyComm > Number(cur.computedDailyComm || 0)) {
+          newlyCreditedDaily = +(newlyCreditedDaily + (expectedDailyComm - Number(cur.computedDailyComm || 0))).toFixed(4);
+          cur.computedDailyComm = expectedDailyComm;
+          mutated = true;
+        }
+        if (totalInvest > Number(cur.investUsd || 0)) {
+          cur.investUsd = totalInvest;
+          mutated = true;
+        }
+        if (isActive && !cur.active) {
+          cur.active = true;
+          mutated = true;
+        }
+      }
+
+      if (!state.referralJoinHistory.some(h => normUidKey(h.uid) === cUid)) {
+        state.referralJoinHistory.unshift({
+          uid: cUid,
+          username: cName,
+          level,
+          ratePct,
+          referredBy: normUidKey(member.referredBy) || myCode || myUid,
+          investUsd: totalInvest,
+          active: isActive,
+          bonusUsd: expectedJoinBonus,
+          joinedAt: member.joinedAt || new Date().toLocaleString()
+        });
+        mutated = true;
+      }
+    });
+
+    if (newlyCreditedJoin > 0) {
+      state.joiningBonusEarned = +(Number(state.joiningBonusEarned || 0) + newlyCreditedJoin).toFixed(2);
+      state.user.usdtBalance = +(Number(state.user.usdtBalance || 0) + newlyCreditedJoin).toFixed(2);
+    }
+    if (newlyCreditedDaily > 0) {
+      state.dailyTeamCommissionEarned = +(Number(state.dailyTeamCommissionEarned || 0) + newlyCreditedDaily).toFixed(4);
+      state.teamCommissionEarned = +(Number(state.teamCommissionEarned || 0) + newlyCreditedDaily).toFixed(4);
+      state.user.usdtBalance = +(Number(state.user.usdtBalance || 0) + newlyCreditedDaily).toFixed(4);
+    }
+
+    if (mutated) {
+      await saveTargetMemberUnified(myUid, {
+        ...state.user,
+        activePlans: state.activePlans || [],
+        teamMembers: state.teamMembers,
+        referralJoinHistory: state.referralJoinHistory,
+        joiningBonusEarned: state.joiningBonusEarned,
+        dailyTeamCommissionEarned: state.dailyTeamCommissionEarned,
+        teamCommissionEarned: state.teamCommissionEarned
+      });
+      refreshAllAutoCalculationsAndUI();
+    }
+  }
+
+  window.backfillPreviouslyRegisteredReferrals = backfillPreviouslyRegisteredReferrals;
+
+  // 4. Live Firestore listener for the logged-in member
+  let unsubLiveUser = null;
+  function bindLiveUserSync() {
+    if (typeof state === "undefined" || !state.user || !state.user.memberId) return;
+    const uid = normUidKey(state.user.memberId);
+    if (!uid || unsubLiveUser) return;
+    unsubLiveUser = onSnapshot(doc(dbUnified, "users", uid), (snap) => {
+      if (!snap.exists()) return;
+      const d = snap.data();
+      const merged = mergeMemberRecordsSafely(state.user, d);
+      Object.assign(state.user, merged);
+      state.activePlans = merged.activePlans;
+      state.teamMembers = merged.teamMembers;
+      state.referralJoinHistory = merged.referralJoinHistory;
+      if (merged.teamStatsOverride) state.teamStatsOverride = merged.teamStatsOverride;
+      if (merged.joiningBonusEarned !== undefined) state.joiningBonusEarned = Number(merged.joiningBonusEarned);
+      if (merged.dailyTeamCommissionEarned !== undefined) state.dailyTeamCommissionEarned = Number(merged.dailyTeamCommissionEarned);
+      if (merged.teamCommissionEarned !== undefined) state.teamCommissionEarned = Number(merged.teamCommissionEarned);
+      try {
+        localStorage.setItem(`nfx_account_${uid}`, JSON.stringify(merged));
+      } catch (_) {}
+      refreshAllAutoCalculationsAndUI();
+    });
+  }
+
+  // Patch Sign-In so member immediately gets Admin-saved edits, IST plan settlement, and referral backfill
+  const prevSignInUnified = window.submitMemberSignIn;
+  window.submitMemberSignIn = async function(e) {
+    if (typeof prevSignInUnified === "function") {
+      await prevSignInUnified.apply(this, arguments);
+    }
+    if (typeof state !== "undefined" && state.user && state.user.memberId) {
+      const fresh = await fetchTargetMemberUnified(state.user.memberId);
+      if (fresh) {
+        await saveTargetMemberUnified(state.user.memberId, fresh);
+        await settleMemberActivePlansIst(false);
+        await backfillPreviouslyRegisteredReferrals();
+        bindLiveUserSync();
+        refreshAllAutoCalculationsAndUI();
+      }
+    }
+  };
+
+  window.addEventListener("DOMContentLoaded", async () => {
+    bindLiveUserSync();
+    if (typeof state !== "undefined" && state.user && state.user.memberId) {
+      await settleMemberActivePlansIst(false);
+      await backfillPreviouslyRegisteredReferrals();
+      refreshAllAutoCalculationsAndUI();
+    }
+    setInterval(() => {
+      bindLiveUserSync();
+      const ist = new Date(Date.now() + IST_OFFSET);
+      if (ist.getUTCHours() === 0 && ist.getUTCMinutes() === 0) {
+        settleMemberActivePlansIst(false);
+      }
+    }, 15000);
+  });
+</script>
+<script>
+(function() {
+  function normRefStr(v) {
+    return String(v || "").trim().replace(/^@/, "").toUpperCase();
+  }
+
+  function hydrateInviteCodeBox() {
+    const inp = document.getElementById("reg-invite-code");
+    if (!inp) return;
+    let incoming = "";
+    try {
+      const p = new URLSearchParams(window.location.search);
+      incoming = normRefStr(p.get("ref") || p.get("invite") || p.get("code") || "");
+      if (!incoming) {
+        incoming = normRefStr(sessionStorage.getItem("nfx_pending_ref") || "");
+      }
+      if (incoming) {
+        sessionStorage.setItem("nfx_pending_ref", incoming);
+      }
+    } catch (_) {}
+
+    if (incoming && !inp.value.trim()) {
+      inp.value = incoming;
+    }
+  }
+
+  // Logout function for Member Account
+  window.logoutMemberAccount = function() {
+    if (typeof state === "undefined") return;
+
+    // Save current account snapshot to localStorage before clearing active session
+    if (state.user && state.user.registered && state.user.memberId) {
+      const uid = normRefStr(state.user.memberId);
+      try {
+        localStorage.setItem(`nfx_account_${uid}`, JSON.stringify({
+          ...state.user,
+          activePlans: state.activePlans || [],
+          teamMembers: state.teamMembers || [],
+          referralJoinHistory: state.referralJoinHistory || [],
+          joiningBonusHistory: state.joiningBonusHistory || [],
+          teamBonusHistory: state.teamBonusHistory || [],
+          joiningBonusEarned: Number(state.joiningBonusEarned || 0),
+          dailyTeamCommissionEarned: Number(state.dailyTeamCommissionEarned || 0),
+          teamCommissionEarned: Number(state.teamCommissionEarned || 0)
+        }));
+      } catch (_) {}
+    }
+
+    // Reset active session state cleanly (preserving saved accounts in localStorage & Firestore)
+    state.user = {
+      registered: false,
+      username: "",
+      email: "",
+      password: "",
+      memberId: "",
+      uid: "",
+      referralCode: "",
+      referredBy: "",
+      connectedWallet: null,
+      extAddress: "0x71C948B20E4F1A9A4E",
+      usdtBalance: 0.00,
+      bnbBalance: 0.0000,
+      nfxBalance: 0.00
+    };
+    state.activePlans = [];
+    state.teamMembers = [];
+    state.referralJoinHistory = [];
+    state.joiningBonusHistory = [];
+    state.teamBonusHistory = [];
+    state.joiningBonusEarned = 0;
+    state.dailyTeamCommissionEarned = 0;
+    state.teamCommissionEarned = 0;
+    state.positions = [];
+    state.ownedNfts = [];
+
+    try {
+      localStorage.removeItem("nfx_exchange_prod_state_v2");
+      const url = new URL(window.location.href);
+      url.searchParams.delete("uid");
+      window.history.replaceState({}, "", url.toString());
+    } catch (_) {}
+
+    // Reset navbar profile badge & switch modal to Create / Sign In view
+    const avEl = document.getElementById("nav-profile-avatar");
+    const tEl = document.getElementById("nav-profile-title");
+    const sEl = document.getElementById("nav-profile-sub");
+    if (avEl) avEl.textContent = "G";
+    if (tEl) tEl.textContent = "Profile";
+    if (sEl) sEl.textContent = "Create Account & 2FA";
+
+    document.getElementById("prof-step-member")?.classList.add("hidden");
+    document.getElementById("prof-step-register")?.classList.remove("hidden");
+    const mTitle = document.getElementById("prof-modal-title");
+    const mSub = document.getElementById("prof-modal-sub");
+    if (mTitle) mTitle.textContent = "Create NFX Account & Connect Google Authenticator";
+    if (mSub) mSub.textContent = "Copy your unique Setup Key into Google Authenticator, then enter the 6-digit code shown inside your app.";
+
+    if (typeof toggleAuthSubForm === "function") toggleAuthSubForm("SIGNIN");
+    if (typeof renderMemberHistories === "function") renderMemberHistories();
+    if (typeof renderActivePlansTable === "function") renderActivePlansTable();
+    if (typeof renderTeamHub === "function") renderTeamHub();
+    if (typeof syncUI === "function") syncUI();
+
+    if (typeof triggerSystemPopup === "function") {
+      triggerSystemPopup("Logged Out", "You have logged out safely. Sign in anytime using your Member UID or Username.", "info");
+    } else if (typeof notify === "function") {
+      notify("Logged Out", "You have logged out safely.", "info");
+    }
+  };
+
+  window.addEventListener("DOMContentLoaded", () => {
+    hydrateInviteCodeBox();
+
+    // If opened with a ?ref= invite link and user is not logged in, open dashboard & registration form directly with Invite Code pre-filled
+    try {
+      const p = new URLSearchParams(window.location.search);
+      const refFromUrl = normRefStr(p.get("ref") || p.get("invite") || "");
+      if (refFromUrl && typeof state !== "undefined" && (!state.user || !state.user.registered)) {
+        if (typeof enterExchangeDashboard === "function") enterExchangeDashboard();
+        if (typeof openProfileModal === "function") openProfileModal("holdings");
+        if (typeof toggleAuthSubForm === "function") toggleAuthSubForm("CREATE");
+        hydrateInviteCodeBox();
+      }
+    } catch (_) {}
+
+    // Wrap completeUserRegistration so typed or pre-filled Invite Code is always captured & cascaded to Sponsor ID
+    const prevRegFn = window.completeUserRegistration;
+    if (typeof prevRegFn === "function" && !prevRegFn._inviteCodeHooked) {
+      const wrappedReg = async function(e) {
+        const typedInvite = normRefStr(document.getElementById("reg-invite-code")?.value || "");
+        if (typedInvite) {
+          try { sessionStorage.setItem("nfx_pending_ref", typedInvite); } catch (_) {}
+        }
+
+        const res = await prevRegFn.apply(this, arguments);
+
+        if (typeof state !== "undefined" && state.user && state.user.registered && state.user.memberId) {
+          const finalInviteCode = typedInvite || normRefStr(state.user.referredBy || "");
+          if (finalInviteCode && finalInviteCode !== normRefStr(state.user.memberId)) {
+            state.user.referredBy = finalInviteCode;
+            if (typeof persistSharedState === "function") persistSharedState();
+
+            if (typeof window.cascadeMemberToTenLevels === "function") {
+              await window.cascadeMemberToTenLevels(state.user, finalInviteCode, Number(state.user.usdtBalance || 0));
+            }
+            if (typeof window.syncExchangeUserToCloud === "function") {
+              await window.syncExchangeUserToCloud();
+            }
+          }
+        }
+        return res;
+      };
+      wrappedReg._inviteCodeHooked = true;
+      window.completeUserRegistration = wrappedReg;
+    }
+
+    // Re-hydrate invite box whenever profile modal opens
+    const prevOpenProf = window.openProfileModal;
+    if (typeof prevOpenProf === "function" && !prevOpenProf._inviteBoxHooked) {
+      const wrappedOpen = function() {
+        const r = prevOpenProf.apply(this, arguments);
+        hydrateInviteCodeBox();
+        return r;
+      };
+      wrappedOpen._inviteBoxHooked = true;
+      window.openProfileModal = wrappedOpen;
+    }
+  });
+})();
+</script>
+<script>
+(function() {
+  function normFpUid(v) {
+    return String(v || "").trim().replace(/^@/, "").toUpperCase();
+  }
+
+  window.openForgotPasswordPanel = function() {
+    document.getElementById("auth-form-create")?.classList.add("hidden");
+    document.getElementById("auth-form-signin")?.classList.add("hidden");
+    const fpForm = document.getElementById("auth-form-forgot-password");
+    if (fpForm) fpForm.classList.remove("hidden");
+
+    const prefillUid = normFpUid(document.getElementById("signin-id")?.value || "");
+    const fpUidInp = document.getElementById("fp-uid");
+    if (fpUidInp && prefillUid) fpUidInp.value = prefillUid;
+  };
+
+  window.closeForgotPasswordPanel = function() {
+    document.getElementById("auth-form-forgot-password")?.classList.add("hidden");
+    document.getElementById("auth-form-create")?.classList.add("hidden");
+    document.getElementById("auth-form-signin")?.classList.remove("hidden");
+  };
+
+  window.submitForgotPasswordReset = async function(e) {
+    e.preventDefault();
+    const uid = normFpUid(document.getElementById("fp-uid")?.value);
+    const code = String(document.getElementById("fp-totp")?.value || "").replace(/\D/g, "");
+    const newPass = String(document.getElementById("fp-new-pass")?.value || "");
+    const confirmPass = String(document.getElementById("fp-confirm-pass")?.value || "");
+
+    if (!uid) {
+      if (typeof notify === "function") notify("UID Required", "Enter your Member UID (e.g. NFX-XXXXXX).", "error");
+      return;
+    }
+    if (!/^\d{6}$/.test(code)) {
+      if (typeof notify === "function") notify("Invalid Code", "Enter the 6-digit code from Google Authenticator.", "error");
+      return;
+    }
+    if (newPass.length < 4 || newPass !== confirmPass) {
+      if (typeof notify === "function") notify("Password Mismatch", "New password and confirm password must match (min 4 characters).", "error");
+      return;
+    }
+
+    // Load member record from localStorage or Firestore
+    let memberRec = null;
+    try {
+      const raw = localStorage.getItem(`nfx_account_${uid}`);
+      if (raw) memberRec = JSON.parse(raw);
+    } catch (_) {}
+
+    if (!memberRec && typeof window.fetchExchangeUserFromCloud === "function") {
+      try {
+        memberRec = await window.fetchExchangeUserFromCloud(uid);
+      } catch (_) {}
+    }
+
+    if (!memberRec || !memberRec.memberId) {
+      if (typeof notify === "function") notify("Account Not Found", `No member record found for UID ${uid}.`, "error");
+      return;
+    }
+
+    // Verify 6-digit Google Authenticator code using member's stored secret if present, else active state secret
+    const prevSecret = typeof state !== "undefined" ? state.authSetupKey : "";
+    let verified = false;
+    if (typeof window.verifyGoogleAuthenticatorCode === "function") {
+      if (memberRec.authSetupKey && typeof state !== "undefined") {
+        state.authSetupKey = memberRec.authSetupKey;
+      }
+      verified = await window.verifyGoogleAuthenticatorCode(code);
+      if (!verified && prevSecret && typeof state !== "undefined") {
+        state.authSetupKey = prevSecret;
+        verified = await window.verifyGoogleAuthenticatorCode(code);
+      }
+      if (typeof state !== "undefined" && prevSecret) {
+        state.authSetupKey = prevSecret;
+      }
+    }
+
+    if (!verified) {
+      if (typeof notify === "function") notify("2FA Verification Failed", "The 6-digit Google Authenticator code did not match.", "error");
+      return;
+    }
+
+    // Update password across localStorage, state, and Firestore
+    memberRec.password = newPass;
+    memberRec.memberId = uid;
+    try {
+      localStorage.setItem(`nfx_account_${uid}`, JSON.stringify(memberRec));
+      if (memberRec.username) {
+        localStorage.setItem(`nfx_user_${String(memberRec.username).trim().toLowerCase()}`, JSON.stringify(memberRec));
+      }
+      if (typeof state !== "undefined" && state.user && normFpUid(state.user.memberId) === uid) {
+        state.user.password = newPass;
+      }
+      if (typeof persistSharedState === "function") persistSharedState();
+      if (typeof window.syncExchangeUserToCloud === "function") {
+        await window.syncExchangeUserToCloud();
+      }
+    } catch (_) {}
+
+    const signInIdEl = document.getElementById("signin-id");
+    const signInPassEl = document.getElementById("signin-pass");
+    if (signInIdEl) signInIdEl.value = uid;
+    if (signInPassEl) signInPassEl.value = "";
+
+    document.getElementById("fp-totp").value = "";
+    document.getElementById("fp-new-pass").value = "";
+    document.getElementById("fp-confirm-pass").value = "";
+    window.closeForgotPasswordPanel();
+
+    if (typeof triggerSystemPopup === "function") {
+      triggerSystemPopup("Password Reset Successful!", `New password set for ${uid}. Now sign in with your UID and new password.`);
+    } else if (typeof notify === "function") {
+      notify("Password Reset Successful!", `New password set for ${uid}.`);
+    }
+  };
+})();
+</script>
+<script>
+(function() {
+  // Single authoritative rate table: Level 1 = 10%, Level 2 = 9%, ..., Level 10 = 1%
+  const UNIFIED_LEVEL_RATES = {
+    1: 10,
+    2: 9,
+    3: 8,
+    4: 7,
+    5: 6,
+    6: 5,
+    7: 4,
+    8: 3,
+    9: 2,
+    10: 1
+  };
+
+  function getUnifiedRatePct(level) {
+    const n = Math.min(10, Math.max(1, parseInt(level || 1, 10) || 1));
+    return UNIFIED_LEVEL_RATES[n] || 1;
+  }
+
+  window.getRateForLevel = function(lvl) {
+    return getUnifiedRatePct(lvl);
+  };
+  window.getChainRateForLevel = function(lvl) {
+    return getUnifiedRatePct(lvl);
+  };
+  window.getLevelPercent = function(lvl) {
+    return getUnifiedRatePct(lvl);
+  };
+
+  // Unify automatic referral bonus calculation on investment/plan enrollment
+  window.distributeAutomaticReferralBonus = function(volumeUsd) {
+    if (typeof state === "undefined") return;
+    const vol = Math.max(0, Number(volumeUsd || 0));
+    if (vol <= 0) return;
+
+    state.teamMembers = Array.isArray(state.teamMembers) ? state.teamMembers : [];
+    state.joiningBonusHistory = Array.isArray(state.joiningBonusHistory) ? state.joiningBonusHistory : [];
+    state.teamBonusHistory = Array.isArray(state.teamBonusHistory) ? state.teamBonusHistory : [];
+
+    let totalJoiningAdded = 0;
+    let totalDailyAdded = 0;
+
+    state.teamMembers.forEach((m, idx) => {
+      const lvl = Math.min(10, Math.max(1, parseInt(m.level || 1, 10) || 1));
+      const pct = getUnifiedRatePct(lvl);
+      const rateDec = pct / 100;
+
+      // Joining bonus (10% -> 1%) on member/plan volume
+      const jb = +(vol * rateDec * 0.1).toFixed(2);
+      // Daily profit commission (10% -> 1%) on daily profit yield
+      const dailyProf = Number(m.dailyProfitUsd !== undefined ? m.dailyProfitUsd : +(Number(m.investUsd || 0) * 0.01).toFixed(4));
+      const dailyComm = +(dailyProf * rateDec).toFixed(4);
+
+      m.ratePct = pct;
+      m.computedDailyComm = dailyComm;
+      if (jb > 0) {
+        m.bonusUsd = +(Number(m.bonusUsd || 0) + jb).toFixed(2);
+        totalJoiningAdded = +(totalJoiningAdded + jb).toFixed(2);
+      }
+      if (dailyComm > 0) {
+        totalDailyAdded = +(totalDailyAdded + dailyComm).toFixed(4);
+      }
+
+      if (jb > 0 && !state.joiningBonusHistory.some(h => String(h.uid || "").toUpperCase() === String(m.uid || "").toUpperCase() && Number(h.bonusUsd || 0) === jb)) {
+        state.joiningBonusHistory.unshift({
+          uid: m.uid || `MEM-${idx + 1}`,
+          level: lvl,
+          stepLabel: `Level ${lvl} (${pct}%)`,
+          joinAmt: vol,
+          bonusUsd: jb,
+          time: new Date().toLocaleString()
+        });
+      }
+      if (dailyComm > 0) {
+        state.teamBonusHistory.unshift({
+          uid: m.uid || `MEM-${idx + 1}`,
+          teamLabel: `Level ${lvl} (${pct}%)`,
+          memberProfit: dailyProf,
+          bonusUsd: dailyComm,
+          time: new Date().toLocaleString()
+        });
+      }
+    });
+
+    const totalCredited = +(totalJoiningAdded + totalDailyAdded).toFixed(4);
+    if (totalCredited > 0) {
+      state.joiningBonusEarned = +(Number(state.joiningBonusEarned || 0) + totalJoiningAdded).toFixed(2);
+      state.dailyTeamCommissionEarned = +(Number(state.dailyTeamCommissionEarned || 0) + totalDailyAdded).toFixed(4);
+      state.teamCommissionEarned = +(Number(state.teamCommissionEarned || 0) + totalCredited).toFixed(4);
+      state.user.usdtBalance = +(Number(state.user.usdtBalance || 0) + totalCredited).toFixed(4);
+    }
+  };
+
+  // Unify autoCalcBonusesFromTeamAndDeposits so Joining Bonus (10% -> 1%) and Daily Profit Commission (10% -> 1%) match everywhere
+  window.autoCalcBonusesFromTeamAndDeposits = function() {
+    if (typeof state === "undefined") return;
+    state.teamMembers = Array.isArray(state.teamMembers) ? state.teamMembers : [];
+    state.joiningBonusHistory = Array.isArray(state.joiningBonusHistory) ? state.joiningBonusHistory : [];
+    state.teamBonusHistory = Array.isArray(state.teamBonusHistory) ? state.teamBonusHistory : [];
+
+    let calcJoinTotal = 0;
+    let calcDailyTotal = 0;
+    const joinRows = [];
+    const dailyRows = [];
+
+    state.teamMembers.forEach((m, idx) => {
+      const lvl = Math.min(10, Math.max(1, parseInt(m.level || 1, 10) || 1));
+      const pct = getUnifiedRatePct(lvl);
+      const rateDec = pct / 100;
+      const inv = Number(m.investUsd || 0);
+      const jb = m.bonusUsd !== undefined ? Number(m.bonusUsd) : +(inv * rateDec).toFixed(2);
+      const dailyProf = Number(m.dailyProfitUsd !== undefined ? m.dailyProfitUsd : +(inv * 0.01).toFixed(4));
+      const dailyComm = m.dailyCommOverride !== undefined ? Number(m.dailyCommOverride) : +(dailyProf * rateDec).toFixed(4);
+
+      m.ratePct = pct;
+      m.computedDailyComm = dailyComm;
+      calcJoinTotal = +(calcJoinTotal + jb).toFixed(2);
+      calcDailyTotal = +(calcDailyTotal + dailyComm).toFixed(4);
+
+      if (jb > 0 || inv > 0) {
+        joinRows.push({
+          uid: m.uid || `MEM-${idx + 1}`,
+          level: lvl,
+          stepLabel: `Level ${lvl} (${pct}%)`,
+          joinAmt: inv,
+          bonusUsd: jb
+        });
+      }
+      if (dailyComm > 0 || dailyProf > 0) {
+        dailyRows.push({
+          uid: m.uid || `MEM-${idx + 1}`,
+          teamLabel: `Level ${lvl} (${pct}%)`,
+          memberProfit: dailyProf,
+          bonusUsd: dailyComm
+        });
+      }
+    });
+
+    if (joinRows.length) state.joiningBonusHistory = joinRows;
+    if (dailyRows.length) state.teamBonusHistory = dailyRows;
+
+    const finalJoin = Math.max(Number(state.joiningBonusEarned || 0), calcJoinTotal);
+    const finalDaily = Math.max(Number(state.dailyTeamCommissionEarned || 0), calcDailyTotal);
+    state.joiningBonusEarned = +finalJoin.toFixed(2);
+    state.dailyTeamCommissionEarned = +finalDaily.toFixed(4);
+    state.teamCommissionEarned = +(finalJoin + finalDaily).toFixed(4);
+
+    const setTxt = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = val; };
+    setTxt("mem-joining-bonus-total", `$${finalJoin.toFixed(2)}`);
+    setTxt("mem-team-bonus-total", `$${finalDaily.toFixed(4)}/day`);
+    setTxt("team-page-join-bonus", `$${finalJoin.toFixed(2)}`);
+    setTxt("team-page-daily-comm", `$${finalDaily.toFixed(4)}/day`);
+    setTxt("team-commission-val", `$${(finalJoin + finalDaily).toFixed(2)}`);
+  };
+
+  window.addEventListener("DOMContentLoaded", () => {
+    window.autoCalcBonusesFromTeamAndDeposits();
+    const origSync = window.syncUI;
+    if (typeof origSync === "function" && !origSync._unifiedRateHooked) {
+      const wrappedSync = function() {
+        const res = origSync.apply(this, arguments);
+        window.autoCalcBonusesFromTeamAndDeposits();
+        return res;
+      };
+      wrappedSync._unifiedRateHooked = true;
+      window.syncUI = wrappedSync;
+    }
+  });
+})();
+</script>
+<script>
+(function() {
+  function normU(v) {
+    return String(v || "").trim().replace(/^@/, "").toUpperCase();
+  }
+
+  // =========================================================================
+  // 1. MEMBER SWAP HISTORY (USDT SPENT, TOKEN BOUGHT, DATE & TIME, CURRENT PRICE)
+  // =========================================================================
+  function getCurrentTokenPriceUsd(sym) {
+    const u = String(sym || "NFX").trim().toUpperCase();
+    if (u === "USDT") return 1.0000;
+    if (u === "NFX" && typeof state !== "undefined" && state.token && Number(state.token.price) > 0) {
+      return Number(state.token.price);
+    }
+    if (typeof state !== "undefined" && state.markets && state.markets[`${u}/USDT`] && Number(state.markets[`${u}/USDT`].price) > 0) {
+      return Number(state.markets[`${u}/USDT`].price);
+    }
+    if (typeof state !== "undefined" && Array.isArray(state.allTokens)) {
+      const found = state.allTokens.find(t => String(t.sym || "").toUpperCase() === u);
+      if (found && Number(found.price) > 0) return Number(found.price);
+    }
+    return 1.0000;
+  }
+
+  function ensureSwapHistoryList() {
+    if (typeof state === "undefined") return [];
+    state.swapHistory = Array.isArray(state.swapHistory) ? state.swapHistory : [];
+    if (state.user && Array.isArray(state.user.swapHistory) && state.user.swapHistory.length > state.swapHistory.length) {
+      state.swapHistory = [...state.user.swapHistory];
+    }
+    return state.swapHistory;
+  }
+
+  function recordMemberSwapEntry(entry) {
+    const list = ensureSwapHistoryList();
+    const cleanEntry = {
+      id: "SWP-" + Date.now() + "-" + Math.floor(Math.random() * 999),
+      memberId: normU(entry.memberId || (state.user && state.user.memberId) || "GUEST"),
+      fromAsset: String(entry.fromAsset || "USDT").toUpperCase(),
+      toAsset: String(entry.toAsset || "NFX").toUpperCase(),
+      usdtSpent: Number(entry.usdtSpent || 0),
+      tokenBoughtQty: Number(entry.tokenBoughtQty || 0),
+      buyPriceUsd: Number(entry.buyPriceUsd || 0),
+      dateTimeStr: entry.dateTimeStr || new Date().toLocaleString()
+    };
+    list.unshift(cleanEntry);
+    if (list.length > 100) list.length = 100;
+    if (typeof state !== "undefined" && state.user) {
+      state.user.swapHistory = [...list];
+    }
+    if (typeof persistSharedState === "function") persistSharedState();
+    renderMemberSwapHistoryView();
+  }
+
+  window.renderMemberSwapHistoryView = function() {
+    const box = document.getElementById("single-swap-history-list");
+    if (!box || typeof state === "undefined") return;
+    const myUid = normU(state.user && state.user.memberId);
+    const allSwaps = ensureSwapHistoryList();
+    const mySwaps = myUid
+      ? allSwaps.filter(s => !s.memberId || s.memberId === "GUEST" || normU(s.memberId) === myUid)
+      : allSwaps;
+
+    if (!mySwaps.length) {
+      box.innerHTML = `<p class="text-slate-400 font-sans">No swaps executed yet. Swap USDT to buy NFX or any token to see full history &amp; live price.</p>`;
+      return;
+    }
+
+    box.innerHTML = `
+      <div class="overflow-x-auto rounded-xl border border-slate-800">
+        <table class="w-full text-left text-xs font-mono">
+          <thead class="bg-slate-900 text-slate-400">
+            <tr>
+              <th class="py-2.5 px-3">Date &amp; Time</th>
+              <th class="py-2.5 px-3">USDT Spent</th>
+              <th class="py-2.5 px-3">Token Bought</th>
+              <th class="py-2.5 px-3">Current Token Price</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-slate-800/70 bg-slate-950/80">
+            ${mySwaps.map(s => {
+              const curPrice = getCurrentTokenPriceUsd(s.toAsset);
+              const curValUsdt = (Number(s.tokenBoughtQty || 0) * curPrice);
+              return `
+                <tr>
+                  <td class="py-2.5 px-3 text-slate-300">${s.dateTimeStr || new Date().toLocaleString()}</td>
+                  <td class="py-2.5 px-3 text-amber-300 font-bold">$${Number(s.usdtSpent || 0).toFixed(2)} USDT</td>
+                  <td class="py-2.5 px-3 text-cyan-300 font-bold">+${Number(s.tokenBoughtQty || 0).toFixed(4)} ${s.toAsset}</td>
+                  <td class="py-2.5 px-3 text-emerald-400 font-extrabold">$${curPrice.toFixed(4)} <span class="text-[10px] text-slate-400 block">Value: $${curValUsdt.toFixed(2)}</span></td>
+                </tr>
+              `;
+            }).join("")}
+          </tbody>
+        </table>
+      </div>
+    `;
+  };
+
+  // Hook executeMainSwap & executeWalletQuickNfx so every swap/buy is recorded with exact USDT spent, token qty, date/time & live price
+  const prevMainSwap = window.executeMainSwap;
+  if (typeof prevMainSwap === "function" && !prevMainSwap._swapHistHooked) {
+    const wrappedMainSwap = function() {
+      const fromTok = String(document.getElementById("main-swap-from-tok")?.value || "USDT").toUpperCase();
+      const toTok = String(document.getElementById("main-swap-to-tok")?.value || "NFX").toUpperCase();
+      const fromAmt = parseFloat(document.getElementById("main-swap-from-amt")?.value) || 0;
+      const toAmt = parseFloat(document.getElementById("main-swap-to-amt")?.value) || 0;
+      const prevUsdt = Number(state.user.usdtBalance || 0);
+      const prevNfx = Number(state.user.nfxBalance || 0);
+
+      const res = prevMainSwap.apply(this, arguments);
+
+      const afterUsdt = Number(state.user.usdtBalance || 0);
+      const afterNfx = Number(state.user.nfxBalance || 0);
+      if (afterUsdt < prevUsdt || afterNfx > prevNfx) {
+        const usdtSpent = fromTok === "USDT" ? fromAmt : +(fromAmt * getCurrentTokenPriceUsd(fromTok)).toFixed(2);
+        const boughtQty = toAmt > 0 ? toAmt : Math.max(0, +(afterNfx - prevNfx).toFixed(4));
+        recordMemberSwapEntry({
+          fromAsset: fromTok,
+          toAsset: toTok,
+          usdtSpent,
+          tokenBoughtQty: boughtQty,
+          buyPriceUsd: getCurrentTokenPriceUsd(toTok),
+          dateTimeStr: new Date().toLocaleString()
+        });
       }
       return res;
     };
+    wrappedMainSwap._swapHistHooked = true;
+    window.executeMainSwap = wrappedMainSwap;
   }
 
-  // Poll every 15 seconds for 00:00:xx IST (12:00 AM Indian Time)
-  setInterval(() => {
-    const ist = new Date(Date.now() + IST_OFFSET_MS);
-    if (ist.getUTCHours() === 0 && ist.getUTCMinutes() === 0) {
-      runMidnightIstDailySettlement(false);
+  const prevQuickNfx = window.executeWalletQuickNfx;
+  if (typeof prevQuickNfx === "function" && !prevQuickNfx._swapHistHooked) {
+    const wrappedQuickNfx = function() {
+      const mode = state.walletQuickMode || "BUY";
+      const amt = parseFloat(document.getElementById("wquick-amount")?.value) || 0;
+      const prevNfx = Number(state.user.nfxBalance || 0);
+      const prevUsdt = Number(state.user.usdtBalance || 0);
+
+      const res = prevQuickNfx.apply(this, arguments);
+
+      const afterNfx = Number(state.user.nfxBalance || 0);
+      const afterUsdt = Number(state.user.usdtBalance || 0);
+      if (mode === "BUY" && afterNfx > prevNfx) {
+        recordMemberSwapEntry({
+          fromAsset: "USDT",
+          toAsset: "NFX",
+          usdtSpent: amt,
+          tokenBoughtQty: +(afterNfx - prevNfx).toFixed(4),
+          buyPriceUsd: getCurrentTokenPriceUsd("NFX"),
+          dateTimeStr: new Date().toLocaleString()
+        });
+      } else if (mode !== "BUY" && afterUsdt > prevUsdt) {
+        recordMemberSwapEntry({
+          fromAsset: "NFX",
+          toAsset: "USDT",
+          usdtSpent: +(amt * getCurrentTokenPriceUsd("NFX")).toFixed(2),
+          tokenBoughtQty: +(afterUsdt - prevUsdt).toFixed(4),
+          buyPriceUsd: 1.0000,
+          dateTimeStr: new Date().toLocaleString()
+        });
+      }
+      return res;
+    };
+    wrappedQuickNfx._swapHistHooked = true;
+    window.executeWalletQuickNfx = wrappedQuickNfx;
+  }
+
+  // =========================================================================
+  // 2. REQUIRE AT LEAST ONE PURCHASED PLAN BEFORE ANY WITHDRAWAL
+  // =========================================================================
+  function memberHasPurchasedPlan() {
+    if (typeof state === "undefined") return false;
+    const plansA = Array.isArray(state.activePlans) ? state.activePlans : [];
+    const plansU = (state.user && Array.isArray(state.user.activePlans)) ? state.user.activePlans : [];
+    return (plansA.length + plansU.length) > 0;
+  }
+
+  const prevSubmitWd = window.submitMemberWithdrawal;
+  if (typeof prevSubmitWd === "function" && !prevSubmitWd._planGateHooked) {
+    const wrappedWd = function(e) {
+      if (!memberHasPurchasedPlan()) {
+        if (e && typeof e.preventDefault === "function") e.preventDefault();
+        const msg = "Withdrawal locked! You must purchase at least one Investment Plan before making your first withdrawal.";
+        if (typeof window.triggerSystemPopup === "function") {
+          window.triggerSystemPopup("Plan Required to Withdraw", msg, "error");
+        } else if (typeof window.notify === "function") {
+          window.notify("Plan Required to Withdraw", msg, "error");
+        }
+        return false;
+      }
+      return prevSubmitWd.apply(this, arguments);
+    };
+    wrappedWd._planGateHooked = true;
+    window.submitMemberWithdrawal = wrappedWd;
+  }
+
+  // =========================================================================
+  // 3. SCREEN POPUP MESSAGE FOR EVERY MEMBER & ADMIN ACTION
+  // =========================================================================
+  function showScreenActionPopup(title, message, type = "success") {
+    if (typeof notify === "function") {
+      notify(title, message, type);
     }
-  }, 15000);
+    const box = document.getElementById("toast-container");
+    if (!box) return;
+    const pop = document.createElement("div");
+    const borderCol = type === "error" ? "border-rose-400" : type === "info" ? "border-cyan-400" : "border-emerald-400";
+    pop.className = `pointer-events-auto cyber-panel border-2 ${borderCol} rounded-2xl p-4 shadow-[0_12px_35px_rgba(0,0,0,0.85)] transition-all duration-300`;
+    pop.innerHTML = `
+      <div class="flex items-start justify-between gap-2">
+        <div>
+          <span class="font-mono text-[9px] uppercase tracking-wider text-cyan-300 block">SCREEN ALERT</span>
+          <h4 class="text-xs font-black text-white mt-0.5">${title}</h4>
+          <p class="text-[11px] text-slate-200 mt-1 leading-snug">${message}</p>
+        </div>
+      </div>
+    `;
+    box.appendChild(pop);
+    setTimeout(() => {
+      pop.style.opacity = "0";
+      setTimeout(() => pop.remove(), 320);
+    }, 4200);
+  }
+
+  window.triggerSystemPopup = showScreenActionPopup;
+
+  // Wrap key Member & Admin actions so every single one raises a clear screen popup
+  const actionsToPopup = [
+    { fn: "completeUserRegistration", title: "Account Created", msg: "New NFX member account created successfully!" },
+    { fn: "submitForgotPasswordReset", title: "Password Reset", msg: "Member password updated via 2FA verification!" },
+    { fn: "openDepositGateway", title: "Deposit Action", msg: "Deposit transaction processed on your account!" },
+    { fn: "submitMemberWithdrawal", title: "Withdrawal Action", msg: "Withdrawal request status updated!" },
+    { fn: "executeMainSwap", title: "Swap Action", msg: "Token swap executed & added to Swap History!" },
+    { fn: "executeWalletQuickNfx", title: "NFX Token Action", msg: "NFX token order executed & recorded!" },
+    { fn: "enrollInvestmentPlan", title: "Plan Investment", msg: "Investment plan locked & daily ROI started!" },
+    { fn: "adminVerifyDeposit", title: "Admin Deposit Verified", msg: "Member deposit verified & balance synced!" },
+    { fn: "adminApproveWithdrawal", title: "Admin Withdrawal Approved", msg: "Member withdrawal marked Successful!" },
+    { fn: "confirmAdminRejectWithdrawal", title: "Admin Withdrawal Rejected", msg: "Member withdrawal rejected & balance refunded!" }
+  ];
+
+  actionsToPopup.forEach(item => {
+    const orig = window[item.fn];
+    if (typeof orig === "function" && !orig._screenPopHooked) {
+      const wrapped = async function() {
+        const res = await orig.apply(this, arguments);
+        showScreenActionPopup(item.title, item.msg, "success");
+        return res;
+      };
+      wrapped._screenPopHooked = true;
+      window[item.fn] = wrapped;
+    }
+  });
+
+  // =========================================================================
+  // 4. ADMIN MASTER PANEL: SEARCH MEMBER (UID / USERNAME) -> VIEW INFO & CHANGE PASSWORD
+  // =========================================================================
+  function injectAdminPasswordResetPanel() {
+    const adminDash = document.getElementById("admin-dashboard-screen");
+    if (!adminDash || document.getElementById("admin-member-password-panel")) return;
+    const container = adminDash.querySelector(".p-6.space-y-6");
+    if (!container) return;
+
+    const panel = document.createElement("div");
+    panel.id = "admin-member-password-panel";
+    panel.className = "cyber-panel rounded-2xl p-5 border-2 border-cyan-400/55 space-y-4";
+    panel.innerHTML = `
+      <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-3">
+        <div>
+          <span class="px-2.5 py-0.5 rounded bg-rose-500/20 text-rose-300 text-[10px] font-black uppercase">Admin Master Security Control</span>
+          <h3 class="text-base font-extrabold text-white mt-0.5">Search Member (UID / Username) &amp; Change Member Password</h3>
+          <p class="text-[11px] text-slate-400">Search any member by UID or Username to view Username, UID, and Email, then set a new password that updates the member's ID immediately.</p>
+        </div>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-2.5">
+        <input type="text" id="adm-pwd-search-inp" list="admin-member-uid-datalist" placeholder="Enter Member UID (e.g. NFX-884920) or Username..." class="flex-1 min-w-[220px] px-3.5 py-2.5 rounded-xl bg-slate-950 border border-cyan-400/60 font-mono text-xs text-white" />
+        <button type="button" onclick="adminSearchMemberForPasswordReset()" class="px-4 py-2.5 rounded-xl bg-cyan-400 hover:bg-cyan-300 text-slate-950 font-sans font-black text-xs uppercase cursor-pointer shrink-0">
+          Search Member
+        </button>
+      </div>
+
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-3 font-mono text-xs">
+        <div class="p-3 rounded-xl bg-slate-950 border border-slate-800">
+          <span class="text-[10px] font-sans text-slate-400 block">Username</span>
+          <strong id="adm-pwd-info-username" class="text-sm text-white">—</strong>
+        </div>
+        <div class="p-3 rounded-xl bg-slate-950 border border-cyan-500/35">
+          <span class="text-[10px] font-sans text-cyan-300 block">Member UID</span>
+          <strong id="adm-pwd-info-uid" class="text-sm text-cyan-300">—</strong>
+        </div>
+        <div class="p-3 rounded-xl bg-slate-950 border border-emerald-500/35">
+          <span class="text-[10px] font-sans text-emerald-300 block">Email Address</span>
+          <strong id="adm-pwd-info-email" class="text-sm text-emerald-400 truncate block">—</strong>
+        </div>
+      </div>
+
+      <form onsubmit="adminApplyNewMemberPassword(event)" class="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end font-mono text-xs">
+        <div>
+          <label class="text-[10px] font-sans font-bold text-amber-300 block mb-1">New Password</label>
+          <input type="password" id="adm-pwd-new-inp" required minlength="4" placeholder="Enter new password" class="w-full px-3.5 py-2 rounded-xl bg-slate-950 border border-amber-500/50 text-sm text-white" />
+        </div>
+        <div>
+          <label class="text-[10px] font-sans font-bold text-amber-300 block mb-1">Confirm New Password</label>
+          <input type="password" id="adm-pwd-confirm-inp" required minlength="4" placeholder="Confirm new password" class="w-full px-3.5 py-2 rounded-xl bg-slate-950 border border-amber-500/50 text-sm text-white" />
+        </div>
+        <button type="submit" class="py-2.5 px-4 rounded-xl bg-emerald-400 hover:bg-emerald-300 text-slate-950 font-sans font-black text-xs uppercase tracking-wider cursor-pointer">
+          Save &amp; Update Member Password
+        </button>
+      </form>
+    `;
+
+    container.appendChild(panel);
+  }
+
+  window.adminSearchMemberForPasswordReset = async function() {
+    const rawQ = (document.getElementById("adm-pwd-search-inp")?.value || "").trim();
+    if (!rawQ) {
+      return showScreenActionPopup("Enter Search Query", "Type a Member UID or Username to search.", "error");
+    }
+    const qLow = rawQ.toLowerCase().replace(/^@/, "");
+    let found = null;
+
+    if (typeof state !== "undefined" && state.user) {
+      if (normU(state.user.memberId) === normU(rawQ) || String(state.user.username || "").trim().toLowerCase() === qLow) {
+        found = { ...state.user };
+      }
+    }
+
+    if (!found) {
+      try {
+        for (let i = 0; i < localStorage.length; i++) {
+          const k = localStorage.key(i);
+          if (k && (k.startsWith("nfx_account_") || k.startsWith("nfx_user_"))) {
+            const parsed = JSON.parse(localStorage.getItem(k) || "{}");
+            if (parsed && (normU(parsed.memberId) === normU(rawQ) || String(parsed.username || "").trim().toLowerCase() === qLow)) {
+              found = parsed;
+              break;
+            }
+          }
+        }
+      } catch (_) {}
+    }
+
+    if (!found && typeof window.fetchExchangeUserFromCloud === "function") {
+      try {
+        found = await window.fetchExchangeUserFromCloud(rawQ);
+      } catch (_) {}
+    }
+
+    if (!found || !found.memberId) {
+      return showScreenActionPopup("Member Not Found", `No member found matching "${rawQ}".`, "error");
+    }
+
+    const uid = normU(found.memberId);
+    state._adminPasswordTargetUid = uid;
+    const setTxt = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
+    setTxt("adm-pwd-info-username", `@${found.username || "Member"}`);
+    setTxt("adm-pwd-info-uid", uid);
+    setTxt("adm-pwd-info-email", found.email || "Not Provided");
+
+    showScreenActionPopup("Member Loaded", `Found @${found.username || "Member"} (${uid}). Enter a new password below to update.`);
+  };
+
+  window.adminApplyNewMemberPassword = async function(e) {
+    e.preventDefault();
+    const uid = normU(state._adminPasswordTargetUid || document.getElementById("adm-pwd-info-uid")?.textContent);
+    const newPass = String(document.getElementById("adm-pwd-new-inp")?.value || "");
+    const confPass = String(document.getElementById("adm-pwd-confirm-inp")?.value || "");
+
+    if (!uid || uid === "—") {
+      return showScreenActionPopup("Search Member First", "Search and select a member UID/Username before changing password.", "error");
+    }
+    if (newPass.length < 4 || newPass !== confPass) {
+      return showScreenActionPopup("Password Mismatch", "New password and confirm password must match (minimum 4 characters).", "error");
+    }
+
+    let rec = null;
+    try {
+      const raw = localStorage.getItem(`nfx_account_${uid}`);
+      if (raw) rec = JSON.parse(raw);
+    } catch (_) {}
+
+    if (!rec && typeof window.fetchExchangeUserFromCloud === "function") {
+      try {
+        rec = await window.fetchExchangeUserFromCloud(uid);
+      } catch (_) {}
+    }
+
+    const updatedRec = {
+      ...(rec || {}),
+      registered: true,
+      memberId: uid,
+      uid,
+      password: newPass
+    };
+
+    try {
+      localStorage.setItem(`nfx_account_${uid}`, JSON.stringify(updatedRec));
+      if (updatedRec.username) {
+        localStorage.setItem(`nfx_user_${String(updatedRec.username).trim().toLowerCase()}`, JSON.stringify(updatedRec));
+      }
+      if (typeof state !== "undefined" && state.user && normU(state.user.memberId) === uid) {
+        state.user.password = newPass;
+      }
+      if (typeof persistSharedState === "function") persistSharedState();
+      if (typeof window.syncExchangeUserToCloud === "function") {
+        await window.syncExchangeUserToCloud();
+      }
+    } catch (_) {}
+
+    document.getElementById("adm-pwd-new-inp").value = "";
+    document.getElementById("adm-pwd-confirm-inp").value = "";
+    showScreenActionPopup("Password Updated!", `Member ${uid} password updated & synced to member account immediately.`);
+  };
 
   window.addEventListener("DOMContentLoaded", () => {
-    // Also check if a new IST day started while app was closed
-    runMidnightIstDailySettlement(false);
-    console.log("IST Clock active:", getIstClockString(new Date()));
+    injectAdminPasswordResetPanel();
+    renderMemberSwapHistoryView();
+
+    const origRenderAdm = window.renderAdminTables;
+    if (typeof origRenderAdm === "function" && !origRenderAdm._pwdPanelHooked) {
+      const wrappedAdm = function() {
+        const res = origRenderAdm.apply(this, arguments);
+        injectAdminPasswordResetPanel();
+        return res;
+      };
+      wrappedAdm._pwdPanelHooked = true;
+      window.renderAdminTables = wrappedAdm;
+    }
+
+    // Keep swap current prices live on every 1s tick
+    setInterval(() => {
+      if (document.getElementById("tab-swap") && !document.getElementById("tab-swap").classList.contains("hidden")) {
+        renderMemberSwapHistoryView();
+      }
+    }, 1000);
   });
 })();
 </script>
