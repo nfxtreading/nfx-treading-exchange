@@ -16195,5 +16195,462 @@
 })();
 </script>
 
+
+<script id="nfx-fixed-plan-ist-once-per-day-script">
+(function() {
+  const IST_OFFSET_MS = 5.5 * 60 * 60 * 1000;
+
+  function currentIstDayNum(ms) {
+    return Math.floor((Number(ms || Date.now()) + IST_OFFSET_MS) / 86400000);
+  }
+
+  function currentIstDayLabel(dayNum) {
+    const d = new Date(Number(dayNum) * 86400000);
+    return d.getUTCFullYear() + "-" + String(d.getUTCMonth() + 1).padStart(2, "0") + "-" + String(d.getUTCDate()).padStart(2, "0");
+  }
+
+  function normalizePlans() {
+    if (typeof state === "undefined") return [];
+    state.activePlans = Array.isArray(state.activePlans) ? state.activePlans : [];
+    state.planPayoutHistory = Array.isArray(state.planPayoutHistory) ? state.planPayoutHistory : [];
+
+    const todayNum = currentIstDayNum(Date.now());
+    state.activePlans.forEach(function(p) {
+      const principal = Number(p.principalUsd || 0);
+      if (!p.dailyPayoutUsd && principal > 0) {
+        const mult = p.planName && String(p.planName).toLowerCase().includes("vip") ? 1.3 :
+                     p.planName && String(p.planName).toLowerCase().includes("growth") ? 1.15 : 1.0;
+        p.dailyPayoutUsd = +(principal * 0.01 * mult).toFixed(4);
+      }
+      p.totalDays = Number(p.totalDays || 30);
+      p.daysPaid = Number(p.daysPaid || 0);
+      p.earnedUsd = Number(p.earnedUsd || 0);
+      if (p.lastSettledPlanIstDay === undefined || p.lastSettledPlanIstDay === null) {
+        p.lastSettledPlanIstDay = todayNum;
+      }
+      p.pendingIstDays = Math.max(0, todayNum - Number(p.lastSettledPlanIstDay));
+      p.pendingProfitUsd = +(Math.min(p.pendingIstDays, Math.max(0, p.totalDays - p.daysPaid)) * Number(p.dailyPayoutUsd || 0)).toFixed(2);
+    });
+    return state.activePlans;
+  }
+
+  // Automatic 12:00 AM IST settlement: credits ONLY 1 day's profit per IST day (never multiple times on same day)
+  function runAutomaticMidnightIstPlanSettlement() {
+    if (typeof state === "undefined" || !state.user || !state.user.memberId) return;
+    const plans = normalizePlans();
+    if (!plans.length) return;
+
+    const todayNum = currentIstDayNum(Date.now());
+    let addedProfit = 0;
+    const creditedNames = [];
+
+    plans.forEach(function(p) {
+      if (p.unlocked || p.daysPaid >= p.totalDays) return;
+      const lastDay = Number(p.lastSettledPlanIstDay ?? todayNum);
+      if (todayNum > lastDay) {
+        const daysElapsed = Math.min(todayNum - lastDay, p.totalDays - p.daysPaid);
+        const payout = +(daysElapsed * Number(p.dailyPayoutUsd || 0)).toFixed(2);
+        if (payout > 0) {
+          p.daysPaid = Number(p.daysPaid || 0) + daysElapsed;
+          p.earnedUsd = +(Number(p.earnedUsd || 0) + payout).toFixed(2);
+          p.lastSettledPlanIstDay = todayNum;
+          p.pendingIstDays = 0;
+          p.pendingProfitUsd = 0;
+          addedProfit = +(addedProfit + payout).toFixed(2);
+          creditedNames.push(p.planName + " (+" + payout.toFixed(2) + ")");
+        }
+        if (p.daysPaid >= p.totalDays && !p.unlocked) {
+          p.unlocked = true;
+          state.user.usdtBalance = +(Number(state.user.usdtBalance || 0) + Number(p.principalUsd || 0)).toFixed(2);
+        }
+      }
+    });
+
+    if (addedProfit > 0) {
+      state.user.usdtBalance = +(Number(state.user.usdtBalance || 0) + addedProfit).toFixed(2);
+      state.planPayoutHistory.unshift({
+        summary: creditedNames.join(", "),
+        amountUsd: addedProfit,
+        istDate: currentIstDayLabel(todayNum),
+        time: new Date().toLocaleTimeString()
+      });
+      if (typeof persistSharedState === "function") persistSharedState();
+      if (typeof window.syncExchangeUserToCloud === "function") window.syncExchangeUserToCloud();
+      if (typeof renderActivePlansTable === "function") renderActivePlansTable();
+      if (typeof syncUI === "function") syncUI();
+      if (typeof notify === "function") {
+        notify("12:00 AM IST Plan Profit Credited!", "+$" + addedProfit.toFixed(2) + " USDT added to Wallet (" + currentIstDayLabel(todayNum) + " IST).");
+      }
+    }
+  }
+
+  // Override `+1 Day Auto Payout` button handler so clicking it advances 1 day AT MOST ONCE per IST day
+  // and shows a popup if today's payout was already claimed/credited.
+  window.runAutoDailyPayoutAll = function() {
+    const plans = normalizePlans();
+    if (!plans.length) {
+      if (typeof notify === "function") notify("No Active Plans", "Enroll in an Investment Plan first.", "info");
+      return;
+    }
+
+    const todayNum = currentIstDayNum(Date.now());
+    let creditedTotal = 0;
+    const settledDetails = [];
+
+    plans.forEach(function(p) {
+      if (p.unlocked || p.daysPaid >= p.totalDays) return;
+      const lastDay = Number(p.lastSettledPlanIstDay ?? todayNum);
+      if (lastDay >= todayNum) {
+        return;
+      }
+      const stepDays = 1;
+      const payout = +(stepDays * Number(p.dailyPayoutUsd || 0)).toFixed(2);
+      if (payout > 0) {
+        p.daysPaid = Number(p.daysPaid || 0) + stepDays;
+        p.earnedUsd = +(Number(p.earnedUsd || 0) + payout).toFixed(2);
+        p.lastSettledPlanIstDay = todayNum;
+        p.pendingIstDays = 0;
+        p.pendingProfitUsd = 0;
+        creditedTotal = +(creditedTotal + payout).toFixed(2);
+        settledDetails.push(p.planName + " (+$" + payout.toFixed(2) + ")");
+
+        if (p.daysPaid >= p.totalDays && !p.unlocked) {
+          p.unlocked = true;
+          state.user.usdtBalance = +(Number(state.user.usdtBalance || 0) + Number(p.principalUsd || 0)).toFixed(2);
+        }
+      }
+    });
+
+    if (creditedTotal <= 0) {
+      const msg = "Ajker (IST) plan daily profit ekbari already add hoyeche. Ekdin-er profit bar-bar add hobe na; porer profit 12:00 AM IST-er por add hobe.";
+      if (typeof notify === "function") {
+        notify("Already Settled for Today (IST)", msg, "error");
+      } else {
+        alert(msg);
+      }
+      if (typeof renderActivePlansTable === "function") renderActivePlansTable();
+      return;
+    }
+
+    state.user.usdtBalance = +(Number(state.user.usdtBalance || 0) + creditedTotal).toFixed(2);
+    state.planPayoutHistory.unshift({
+      summary: settledDetails.join(", "),
+      amountUsd: creditedTotal,
+      istDate: currentIstDayLabel(todayNum),
+      time: new Date().toLocaleTimeString()
+    });
+
+    if (typeof persistSharedState === "function") persistSharedState();
+    if (typeof window.syncExchangeUserToCloud === "function") window.syncExchangeUserToCloud();
+    if (typeof renderActivePlansTable === "function") renderActivePlansTable();
+    if (typeof syncUI === "function") syncUI();
+
+    if (typeof notify === "function") {
+      notify("Daily Profit Credited!", "+$" + creditedTotal.toFixed(2) + " USDT added to Wallet (" + currentIstDayLabel(todayNum) + " IST).");
+    }
+  };
+
+  window.addEventListener("DOMContentLoaded", function() {
+    normalizePlans();
+    runAutomaticMidnightIstPlanSettlement();
+    setInterval(function() {
+      runAutomaticMidnightIstPlanSettlement();
+    }, 30000);
+  });
+})();
+</script>
+
+
+<script id="nfx-active-plan-visibility-hydration-fix">
+(function() {
+  function isValidActivePlanEntry(p) {
+    if (!p || typeof p !== "object") return false;
+    const principal = Number(p.principalUsd ?? p.principal ?? p.amount ?? 0);
+    const daily = Number(p.dailyPayoutUsd ?? p.dailyProfitUsd ?? (principal > 0 ? principal * 0.01 : 0));
+    const totalDays = Number(p.totalDays ?? p.validityDays ?? p.days ?? 30);
+    return Boolean(principal > 0 || daily > 0 || (p.planName && String(p.planName).trim().length > 0 && totalDays > 0));
+  }
+
+  function collectMemberPlansFromAllSources() {
+    if (typeof state === "undefined") return [];
+    const uid = String((state.user && (state.user.memberId || state.user.uid)) || "").trim().toUpperCase();
+    const candidates = [];
+
+    if (Array.isArray(state.activePlans)) {
+      candidates.push(...state.activePlans);
+    }
+    if (state.user && Array.isArray(state.user.activePlans)) {
+      candidates.push(...state.user.activePlans);
+    }
+
+    if (uid) {
+      try {
+        const rawMem = localStorage.getItem(`nfx_account_${uid}`);
+        if (rawMem) {
+          const parsedMem = JSON.parse(rawMem);
+          if (parsedMem && Array.isArray(parsedMem.activePlans)) {
+            candidates.push(...parsedMem.activePlans);
+          }
+        }
+      } catch (_) {}
+    }
+
+    try {
+      if (typeof STORAGE_KEY !== "undefined") {
+        const rawGlobal = localStorage.getItem(STORAGE_KEY);
+        if (rawGlobal) {
+          const parsedGlobal = JSON.parse(rawGlobal);
+          if (parsedGlobal && parsedGlobal.user && (!uid || String(parsedGlobal.user.memberId || "").trim().toUpperCase() === uid)) {
+            if (Array.isArray(parsedGlobal.activePlans)) {
+              candidates.push(...parsedGlobal.activePlans);
+            }
+          }
+        }
+      }
+    } catch (_) {}
+
+    const seenIds = new Set();
+    const validPlans = [];
+    candidates.forEach(function(item, idx) {
+      if (!isValidActivePlanEntry(item)) return;
+      const principal = Number(item.principalUsd ?? item.principal ?? item.amount ?? 0);
+      const mult = item.planName && String(item.planName).toLowerCase().includes("vip") ? 1.3 :
+                   item.planName && String(item.planName).toLowerCase().includes("growth") ? 1.15 : 1.0;
+      const dailyPayoutUsd = Number(item.dailyPayoutUsd ?? item.dailyProfitUsd ?? +(principal * 0.01 * mult).toFixed(4));
+      const totalDays = Number(item.totalDays ?? item.validityDays ?? item.days ?? 30);
+      const daysPaid = Math.min(totalDays, Math.max(0, Number(item.daysPaid ?? 0)));
+      const earnedUsd = Number(item.earnedUsd ?? +(daysPaid * dailyPayoutUsd).toFixed(2));
+      const unlocked = Boolean(item.unlocked || daysPaid >= totalDays);
+      const key = String(item.id || `${item.planName || "Plan"}-${principal}-${totalDays}-${idx}`);
+      if (seenIds.has(key)) return;
+      seenIds.add(key);
+
+      validPlans.push({
+        ...item,
+        id: item.id || `PLN-${10000 + idx}`,
+        planName: item.planName || "Active Investment Plan",
+        asset: item.asset || "USDT",
+        principalUsd: principal,
+        dailyPayoutUsd: dailyPayoutUsd,
+        totalDays: totalDays,
+        daysPaid: daysPaid,
+        earnedUsd: earnedUsd,
+        unlocked: unlocked
+      });
+    });
+
+    return validPlans;
+  }
+
+  function hydrateAndRenderActivePlansLedger() {
+    if (typeof state === "undefined") return;
+    const plans = collectMemberPlansFromAllSources();
+    if (plans.length > 0) {
+      state.activePlans = plans;
+      if (state.user) state.user.activePlans = plans;
+    }
+
+    const tbody = document.getElementById("active-plans-tbody");
+    const lockEl = document.getElementById("total-locked-principal-val");
+    const dayEl = document.getElementById("total-daily-payout-val");
+
+    const lockedSum = plans.filter(function(p) { return !p.unlocked; }).reduce(function(s, p) { return s + Number(p.principalUsd || 0); }, 0);
+    const dailySum = plans.filter(function(p) { return !p.unlocked; }).reduce(function(s, p) { return s + Number(p.dailyPayoutUsd || 0); }, 0);
+
+    const fmt = typeof formatMoney === "function" ? formatMoney : function(n) { return "$" + Number(n || 0).toFixed(2); };
+    if (lockEl) lockEl.textContent = fmt(lockedSum);
+    if (dayEl) dayEl.textContent = `+${fmt(dailySum)}/day`;
+
+    if (!tbody) return;
+    if (!plans.length) {
+      tbody.innerHTML = `<tr><td colspan="6" class="py-4 text-center text-slate-500 font-sans">No active investment plans yet. Choose a plan above to lock principal and earn daily profit.</td></tr>`;
+      return;
+    }
+
+    tbody.innerHTML = plans.map(function(p) {
+      return `
+        <tr>
+          <td class="py-2.5 px-2 font-bold text-white">${p.planName} <span class="text-[10px] text-cyan-300">(${p.asset})</span></td>
+          <td class="py-2.5 px-2 text-amber-300 font-bold">$${Number(p.principalUsd || 0).toFixed(2)}</td>
+          <td class="py-2.5 px-2 text-emerald-400">+$${Number(p.dailyPayoutUsd || 0).toFixed(2)}/d</td>
+          <td class="py-2.5 px-2">${Number(p.daysPaid || 0)}/${Number(p.totalDays || 30)}d</td>
+          <td class="py-2.5 px-2 text-cyan-300 font-bold">+$${Number(p.earnedUsd || 0).toFixed(2)}</td>
+          <td class="py-2.5 px-2 text-right">${p.unlocked ? '<span class="px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 text-[10px] font-bold">Unlocked ✓</span>' : '<span class="px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 text-[10px] font-bold">Locked</span>'}</td>
+        </tr>
+      `;
+    }).join("");
+  }
+
+  window.renderActivePlansTable = hydrateAndRenderActivePlansLedger;
+
+  window.addEventListener("DOMContentLoaded", function() {
+    hydrateAndRenderActivePlansLedger();
+    setTimeout(hydrateAndRenderActivePlansLedger, 250);
+    setTimeout(hydrateAndRenderActivePlansLedger, 900);
+  });
+})();
+</script>
+
+
+<script id="nfx-member-active-plan-final-sync-guard">
+(function() {
+  function normUid(v) {
+    return String(v || "").trim().replace(/^@/, "").toUpperCase();
+  }
+
+  function extractPlanList(obj) {
+    if (!obj || typeof obj !== "object") return [];
+    if (Array.isArray(obj.activePlans)) return obj.activePlans;
+    if (obj.user && Array.isArray(obj.user.activePlans)) return obj.user.activePlans;
+    return [];
+  }
+
+  function sanitizePlanRecord(rawPlan, fallbackIndex) {
+    if (!rawPlan || typeof rawPlan !== "object") return null;
+    const principal = Number(rawPlan.principalUsd ?? rawPlan.principal ?? rawPlan.amount ?? 0);
+    const nameStr = String(rawPlan.planName || rawPlan.name || "").trim();
+    const totalDays = Math.max(1, Number(rawPlan.totalDays ?? rawPlan.validityDays ?? rawPlan.days ?? 30) || 30);
+    if (principal <= 0 && !nameStr) return null;
+
+    const lower = nameStr.toLowerCase();
+    const mult = lower.includes("vip") ? 1.3 : (lower.includes("growth") ? 1.15 : 1.0);
+    const dailyPayoutUsd = Number(
+      rawPlan.dailyPayoutUsd ?? rawPlan.dailyProfitUsd ?? (principal > 0 ? +(principal * 0.01 * mult).toFixed(4) : 0)
+    ) || 0;
+    const daysPaid = Math.min(totalDays, Math.max(0, Number(rawPlan.daysPaid ?? 0) || 0));
+    const earnedUsd = Number(rawPlan.earnedUsd ?? +(daysPaid * dailyPayoutUsd).toFixed(2)) || 0;
+    const unlocked = Boolean(rawPlan.unlocked || daysPaid >= totalDays);
+
+    return {
+      ...rawPlan,
+      id: rawPlan.id || ("PLN-" + (10000 + fallbackIndex)),
+      planName: nameStr || "Active Investment Plan",
+      asset: rawPlan.asset || "USDT",
+      principalUsd: principal,
+      dailyPayoutUsd: dailyPayoutUsd,
+      totalDays: totalDays,
+      daysPaid: daysPaid,
+      earnedUsd: earnedUsd,
+      unlocked: unlocked
+    };
+  }
+
+  function forceHydrateMemberActivePlans() {
+    if (typeof state === "undefined") return [];
+    const uid = normUid(state.user && (state.user.memberId || state.user.uid));
+    const uname = String((state.user && state.user.username) || "").trim().toLowerCase();
+
+    const pool = [];
+    pool.push(...extractPlanList(state));
+    pool.push(...extractPlanList(state.user));
+
+    try {
+      if (typeof STORAGE_KEY !== "undefined") {
+        const gRaw = localStorage.getItem(STORAGE_KEY);
+        if (gRaw) {
+          const gObj = JSON.parse(gRaw);
+          const gUid = normUid(gObj && gObj.user && (gObj.user.memberId || gObj.user.uid));
+          if (!uid || !gUid || gUid === uid) {
+            pool.push(...extractPlanList(gObj));
+          }
+        }
+      }
+    } catch (_) {}
+
+    try {
+      if (uid) {
+        const accRaw = localStorage.getItem("nfx_account_" + uid);
+        if (accRaw) pool.push(...extractPlanList(JSON.parse(accRaw)));
+      }
+      if (uname) {
+        const uRaw = localStorage.getItem("nfx_user_" + uname);
+        if (uRaw) pool.push(...extractPlanList(JSON.parse(uRaw)));
+      }
+      for (let i = 0; i < localStorage.length; i++) {
+        const key = localStorage.key(i);
+        if (key && key.startsWith("nfx_account_")) {
+          const parsed = JSON.parse(localStorage.getItem(key) || "{}");
+          const pUid = normUid(parsed && (parsed.memberId || parsed.uid));
+          if (!uid || pUid === uid) {
+            pool.push(...extractPlanList(parsed));
+          }
+        }
+      }
+    } catch (_) {}
+
+    const deduped = [];
+    const seen = new Set();
+    pool.forEach(function(item, idx) {
+      const clean = sanitizePlanRecord(item, idx);
+      if (!clean) return;
+      const sig = String(clean.id || "") + "|" + clean.planName + "|" + clean.principalUsd + "|" + clean.totalDays;
+      if (seen.has(sig)) return;
+      seen.add(sig);
+      deduped.push(clean);
+    });
+
+    if (deduped.length > 0) {
+      state.activePlans = deduped;
+      if (state.user) state.user.activePlans = deduped;
+    } else if (!Array.isArray(state.activePlans)) {
+      state.activePlans = [];
+    }
+
+    const plansToRender = state.activePlans;
+    const lockedSum = plansToRender
+      .filter(function(p) { return !p.unlocked; })
+      .reduce(function(s, p) { return s + Number(p.principalUsd || 0); }, 0);
+    const dailySum = plansToRender
+      .filter(function(p) { return !p.unlocked; })
+      .reduce(function(s, p) { return s + Number(p.dailyPayoutUsd || 0); }, 0);
+
+    const fmt = typeof formatMoney === "function"
+      ? formatMoney
+      : function(n) { return "$" + Number(n || 0).toFixed(2); };
+
+    const lockEl = document.getElementById("total-locked-principal-val");
+    const dayEl = document.getElementById("total-daily-payout-val");
+    if (lockEl) lockEl.textContent = fmt(lockedSum);
+    if (dayEl) dayEl.textContent = "+" + fmt(dailySum) + "/day";
+
+    const tbody = document.getElementById("active-plans-tbody");
+    if (tbody) {
+      if (!plansToRender.length) {
+        tbody.innerHTML = '<tr><td colspan="6" class="py-4 text-center text-slate-500 font-sans">No active investment plans yet. Choose a plan above to lock principal and earn daily profit.</td></tr>';
+      } else {
+        tbody.innerHTML = plansToRender.map(function(p) {
+          return [
+            "<tr>",
+              '<td class="py-2.5 px-2 font-bold text-white">' + p.planName + ' <span class="text-[10px] text-cyan-300">(' + p.asset + ')</span></td>',
+              '<td class="py-2.5 px-2 text-amber-300 font-bold">$' + Number(p.principalUsd || 0).toFixed(2) + "</td>",
+              '<td class="py-2.5 px-2 text-emerald-400">+$' + Number(p.dailyPayoutUsd || 0).toFixed(2) + "/d</td>",
+              '<td class="py-2.5 px-2">' + Number(p.daysPaid || 0) + "/" + Number(p.totalDays || 30) + "d</td>",
+              '<td class="py-2.5 px-2 text-cyan-300 font-bold">+$' + Number(p.earnedUsd || 0).toFixed(2) + "</td>",
+              '<td class="py-2.5 px-2 text-right">' + (p.unlocked ? '<span class="px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 text-[10px] font-bold">Unlocked ✓</span>' : '<span class="px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 text-[10px] font-bold">Locked</span>') + "</td>",
+            "</tr>"
+          ].join("");
+        }).join("");
+      }
+    }
+
+    return plansToRender;
+  }
+
+  window.forceHydrateMemberActivePlans = forceHydrateMemberActivePlans;
+  window.renderActivePlansTable = forceHydrateMemberActivePlans;
+
+  window.addEventListener("DOMContentLoaded", function() {
+    forceHydrateMemberActivePlans();
+    setTimeout(forceHydrateMemberActivePlans, 200);
+    setTimeout(forceHydrateMemberActivePlans, 800);
+    setTimeout(forceHydrateMemberActivePlans, 1800);
+  });
+
+  document.addEventListener("click", function() {
+    setTimeout(forceHydrateMemberActivePlans, 50);
+  });
+})();
+</script>
+
 </body>
 </html>
