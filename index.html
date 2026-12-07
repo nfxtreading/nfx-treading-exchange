@@ -1447,7 +1447,7 @@
     <div class="metrics-footer">
       <div class="metric-block">
         <div style="font-size:20px;color:#fb7185;">&#128101;</div>
-        <div style="text-align:left;"><div class="metric-val">258,764</div><div class="metric-sub">Total Members</div></div>
+        <div style="text-align:left;"><div class="metric-val" id="liveMemberCountMetric">—</div><div class="metric-sub">Total Members</div></div>
       </div>
       <div class="metric-block">
         <div style="font-size:20px;color:#fbbf24;">&#129689;</div>
@@ -2120,12 +2120,15 @@
     <form onsubmit="onRegister(event)">
       <div class="field"><label>Username</label><input type="text" id="rUser" required /></div>
       <div class="field"><label>Email</label><input type="email" id="rEmail" required /></div>
-      <div class="field"><label>Password</label><input type="password" id="rPass" required /></div>
-      <div class="field"><label>Confirm Password</label><input type="password" id="rPass2" required /></div>
+      <div class="field"><label>Password</label><div style="display:flex;gap:8px;align-items:center;"><input type="password" id="rPass" autocomplete="new-password" required style="flex:1;min-width:0;" /><button type="button" class="btn btn-outline" onclick="toggleRegisterPassword('rPass',this)" aria-label="Show password">Show</button></div></div>
+      <div class="field"><label>Confirm Password</label><div style="display:flex;gap:8px;align-items:center;"><input type="password" id="rPass2" autocomplete="new-password" required style="flex:1;min-width:0;" /><button type="button" class="btn btn-outline" onclick="toggleRegisterPassword('rPass2',this)" aria-label="Show confirm password">Show</button></div></div>
       <div class="field"><label>Invite Code (Optional)</label><input type="text" id="rInv" /></div>
       <div class="stat-box" style="margin-bottom:10px;">
-        <div class="stat-lbl">Your Google Authenticator Secret Key (Connect Once)</div>
-        <div id="regTotpKeyDisplay" style="font-size:12px;margin-top:4px;color:var(--gold-bright);"><strong>JBSWY3DPEHPK3PXP</strong></div>
+        <div class="stat-lbl">Scan this QR code in Google Authenticator</div>
+        <img id="regTotpQr" alt="Google Authenticator setup QR code" style="display:block;width:180px;height:180px;object-fit:contain;background:#fff;padding:8px;border-radius:8px;margin:10px auto;" />
+        <div class="stat-lbl">Setup Key (if QR scan is unavailable)</div>
+        <div id="regTotpKeyDisplay" style="font-size:12px;margin-top:4px;color:var(--gold-bright);word-break:break-all;"><strong></strong></div>
+        <button type="button" class="btn btn-outline" style="margin-top:8px;width:100%;" onclick="copyRegisterTotpSecret()">Copy Authenticator Setup Key</button>
       </div>
       <div class="field"><label>6-Digit 2FA Code</label><input type="text" id="rTotp" maxlength="6" pattern="[0-9]{6}" inputmode="numeric" required /></div>
       <div class="stat-box" style="margin-bottom:10px;"><div class="stat-lbl">Minimum Withdrawal</div><div class="stat-num">50 USDT</div></div>
@@ -3729,6 +3732,7 @@
   import {
     getAuth,
     createUserWithEmailAndPassword,
+    deleteUser,
     signInWithEmailAndPassword,
     signOut,
     onAuthStateChanged,
@@ -3852,9 +3856,49 @@
 
   let unsubUserDoc = null;
   let unsubSettingsDoc = null;
+  let unsubAdminMemberCount = null;
+  function startAdminMemberCountListener(isAdmin) {
+    if (unsubAdminMemberCount) { unsubAdminMemberCount(); unsubAdminMemberCount = null; }
+    if (!isAdmin) return;
+    // Only the verified admin session reads the complete users collection.
+    unsubAdminMemberCount = onSnapshot(collection(db, "users"), snap => {
+      const el = document.getElementById("liveMemberCountMetric");
+      if (el) el.textContent = snap.size.toLocaleString();
+    }, err => console.error("Admin member-count listener error:", err));
+  }
+  let dailyProfitRefreshTimer = null;
+  let latestUserDocForProfit = null;
+  if (dailyProfitRefreshTimer) clearInterval(dailyProfitRefreshTimer);
+  dailyProfitRefreshTimer = setInterval(() => {
+    if (!auth.currentUser || !latestUserDocForProfit) return;
+    appState.user.dailyProfit = calculateVisibleDailyProfit(latestUserDocForProfit);
+    if (typeof renderWalletPanel === "function") renderWalletPanel();
+  }, 60000);
+
+  // Spark-plan client-side projection: calculate accrued daily profit for display only.
+  // This does not credit wallet funds; authoritative wallet credits require a trusted backend.
+  function calculateVisibleDailyProfit(data, now = Date.now()) {
+    const stored = Number(data?.dailyProfit || 0);
+    const investments = Array.isArray(data?.investments) ? data.investments : [];
+    const accrued = investments.reduce((sum, item) => {
+      if (!item || item.status !== "Locked") return sum;
+      const amount = Number(item.amount || 0);
+      const rate = Number(item.dailyRate || 0);
+      const start = Number(item.createdAtMs || (item.createdAt ? Date.parse(item.createdAt) : 0));
+      const unlock = Number(item.unlockAtMs || 0);
+      if (!(amount > 0 && rate > 0 && start > 0)) return sum;
+      const elapsedDays = Math.max(0, Math.min(
+        unlock > start ? (unlock - start) / 86400000 : Infinity,
+        Math.floor((now - start) / 86400000)
+      ));
+      return sum + amount * rate / 100 * elapsedDays;
+    }, 0);
+    return Number((stored + accrued).toFixed(2));
+  }
 
   function applyUserDocToUI(data) {
     if (!data) return;
+    latestUserDocForProfit = data;
     appState.user.username = data.username || appState.user.username;
     appState.user.email = data.email || appState.user.email;
     appState.user.uid = data.uid || appState.user.uid;
@@ -3868,7 +3912,8 @@
     appState.user.teamIncome = Number(data.teamIncome ?? 0);
     appState.user.teamCommission = Number(data.teamCommission ?? 0);
     appState.user.joiningBonus = Number(data.joiningBonus ?? 0);
-    appState.user.dailyProfit = Number(data.dailyProfit ?? 0);
+    appState.user.investments = Array.isArray(data.investments) ? data.investments : [];
+    appState.user.dailyProfit = calculateVisibleDailyProfit(data);
     if (window.renderNfxNotifications) window.renderNfxNotifications(cachedPlatformNotifications);
 
     const refCodeEl = document.getElementById("refCodeText");
@@ -4171,14 +4216,43 @@
     });
   }
 
-  (function initRegisterTotpKey() {
+  window.toggleRegisterPassword = function(id, button) {
+    const input = document.getElementById(id);
+    if (!input) return;
+    const showing = input.type === "text";
+    input.type = showing ? "password" : "text";
+    if (button) button.textContent = showing ? "Show" : "Hide";
+  };
+
+  window.copyRegisterTotpSecret = async function() {
+    const key = appState.user.totpSecret || localStorage.getItem("nfx_pending_totp_secret") || "";
+    if (!key) return notify("Authenticator setup key is not available.");
+    try {
+      await navigator.clipboard.writeText(key);
+      notify("Authenticator setup key copied.");
+    } catch (e) {
+      const field = document.createElement("textarea");
+      field.value = key; document.body.appendChild(field); field.select();
+      const ok = document.execCommand("copy"); field.remove();
+      notify(ok ? "Authenticator setup key copied." : "Copy failed. Please select and copy the setup key.");
+    }
+  };
+
+  function renderRegisterTotpSetup() {
     const existing = localStorage.getItem("nfx_pending_totp_secret");
     const key = existing || generateBase32Secret(16);
     if (!existing) localStorage.setItem("nfx_pending_totp_secret", key);
     appState.user.totpSecret = key;
     const el = document.getElementById("regTotpKeyDisplay");
-    if (el) el.innerHTML = `<strong>${key}</strong>`;
-  })();
+    if (el) el.textContent = key;
+    const issuer = "NFX Trading Exchange";
+    const account = (document.getElementById("rEmail")?.value || "Member").trim();
+    const otpUri = `otpauth://totp/${encodeURIComponent(issuer)}:${encodeURIComponent(account)}?secret=${key}&issuer=${encodeURIComponent(issuer)}&algorithm=SHA1&digits=6&period=30`;
+    const qr = document.getElementById("regTotpQr");
+    if (qr) qr.src = `https://api.qrserver.com/v1/create-qr-code/?size=220x220&data=${encodeURIComponent(otpUri)}`;
+  }
+  (function initRegisterTotpKey() { renderRegisterTotpSetup(); })();
+  document.getElementById("rEmail")?.addEventListener("input", renderRegisterTotpSetup);
 
   window.onRegister = async function(e) {
     e.preventDefault();
@@ -4187,57 +4261,49 @@
     const p1 = document.getElementById("rPass").value;
     const p2 = document.getElementById("rPass2").value;
     const inv = (document.getElementById("rInv")?.value || "").trim();
-
+    const code = document.getElementById("rTotp")?.value.trim() || "";
+    if (!/^[a-zA-Z0-9_]{3,20}$/.test(u)) return notify("Username must be 3–20 characters using letters, numbers or underscore.");
     if (p1 !== p2) return notify("Passwords do not match.");
     if (p1.length < 6) return notify("Password must be at least 6 characters.");
-
+    if (!/^[0-9]{6}$/.test(code)) return notify("Enter the 6-digit code from Google Authenticator.");
     try {
       const unameLower = u.toLowerCase();
-      const unameSnap = await getDoc(doc(db, "usernames", unameLower));
-      if (unameSnap.exists()) {
-        return notify("Username is already taken.");
-      }
+      const secret = appState.user.totpSecret || localStorage.getItem("nfx_pending_totp_secret");
+      if (!secret || !(await verifyMemberTotpCode(code, secret))) return notify("Invalid Authenticator code. Check your phone time and try the current 6-digit code.");
 
+      // Do not read usernames before authentication: the previous read was denied by the project's privacy rules.
+      // Firestore rules must allow an authenticated user to create their own username mapping (see note supplied with this file).
       const cred = await createUserWithEmailAndPassword(auth, em, p1);
       const authUid = cred.user.uid;
       const memberUid = "NFX-" + Math.floor(100000 + Math.random() * 900000);
-
       const userDocData = {
-        uid: memberUid,
-        authUid: authUid,
-        username: u,
-        usernameLower: unameLower,
-        email: em,
-        referralCode: memberUid,
-        totpSecret: appState.user.totpSecret || "JBSWY3DPEHPK3PXP",
-        invitedBy: inv || null,
-        walletBalance: 0,
-        holdBalance: 0,
-        nfxBalance: 0,
-        dailyProfit: 0,
-        totalIncome: 0,
-        teamMembers: 0,
-        teamIncome: 0,
-        teamCommission: 0,
-        joiningBonus: 0,
-        status: "active",
-        createdAt: serverTimestamp()
+        uid: memberUid, authUid, username: u, usernameLower: unameLower, email: em,
+        referralCode: memberUid, totpSecret: secret, invitedBy: inv || null,
+        walletBalance: 0, holdBalance: 0, nfxBalance: 0, dailyProfit: 0,
+        totalIncome: 0, teamMembers: 0, teamIncome: 0, teamCommission: 0,
+        joiningBonus: 0, status: "active", createdAt: serverTimestamp()
       };
-
-      await setDoc(doc(db, "users", authUid), userDocData);
-      await setDoc(doc(db, "usernames", unameLower), {
-        authUid: authUid,
-        uid: memberUid,
-        email: em,
-        createdAt: serverTimestamp()
-      });
-
+      try {
+        await setDoc(doc(db, "users", authUid), userDocData);
+        await setDoc(doc(db, "usernames", unameLower), {
+          authUid, uid: memberUid, email: em, createdAt: serverTimestamp()
+        });
+      } catch (firestoreError) {
+        await deleteUser(cred.user).catch(() => {});
+        throw firestoreError;
+      }
       applyUserDocToUI(userDocData);
       startUserRealtimeListener(authUid);
+      localStorage.removeItem("nfx_pending_totp_secret");
       closeModal("registerModal");
       notify(`Registered ${u} (${memberUid}) in Firebase Auth & Firestore.`);
     } catch (err) {
-      notify(err.message || "Registration failed.");
+      const msg = String(err?.message || "");
+      if (err?.code === "permission-denied" || /Missing or insufficient permissions/i.test(msg)) {
+        notify("Firestore permission denied. Publish the registration rules shown with this file: allow a signed-in user to create their own users/{uid} document and usernames/{username} mapping. No account was kept if Firestore rejected the write.");
+      } else {
+        notify(msg || "Registration failed.");
+      }
     }
   };
 
@@ -4316,7 +4382,7 @@
           const id = u.docId || u.authUid || u.uid;
           if (visited.has(id)) return;
           visited.add(id);
-          rows.push({ level, username: u.username || "—", uid: u.uid || "—", email: u.email || "—", dailyProfit: Number(u.dailyProfit || 0), teamCommission: Number(u.teamCommission || 0), search: [u.username,u.uid,u.email,id].join(" ").toLowerCase() });
+          rows.push({ level, username: u.username || "—", uid: u.uid || "—", email: u.email || "—", dailyProfit: calculateVisibleDailyProfit(u), teamCommission: Number(u.teamCommission || 0), search: [u.username,u.uid,u.email,id].join(" ").toLowerCase() });
           [u.uid,u.referralCode,u.authUid,u.docId].map(teamNorm).filter(Boolean).forEach(code => (childrenByParent.get(code) || []).forEach(child => next.push(child)));
         });
         frontier = next;
@@ -4983,6 +5049,7 @@
         return notify("This account is not registered as Master Admin in Firestore.");
       }
       applyAdminAccessUI(true, `Admin (${cred.user.email})`);
+      startAdminMemberCountListener(true);
       closeModal("adminLoginModal");
       switchView("admin");
       notify("Master Admin verified & signed in.");
@@ -4992,6 +5059,8 @@
   };
 
   function resetGuestAccountState() {
+    if (unsubAdminMemberCount) { try { unsubAdminMemberCount(); } catch (_) {} unsubAdminMemberCount = null; }
+    latestUserDocForProfit = null;
     appState.user = {
       username: "Guest", uid: "", email: "", refCode: "", authUid: "",
       directTeam: 0, usdt: 0, hold: 0, nfx: 0, teamIncome: 0,
@@ -5011,6 +5080,7 @@
       startUserRealtimeListener(user.uid);
       startMemberRequestHistoryListeners();
       const isAdmin = await checkIsAdminUser(user);
+      startAdminMemberCountListener(isAdmin);
       applyAdminAccessUI(isAdmin, isAdmin ? `Admin (${user.email})` : `Member (${user.email})`);
     } else {
       resetGuestAccountState();
@@ -5498,7 +5568,8 @@
 
   // No global click/submit popup hooks: actions show feedback only from their real handlers.
   window.addEventListener("error", function (ev) {
-    window.nfxNotify(`Error: ${ev.message || "Something went wrong."}`, "error");
+    const where = ev.filename ? ` (${ev.filename.split("/").pop()}:${ev.lineno || 0})` : "";
+    window.nfxNotify(`Error: ${ev.message || "Something went wrong."}${where}`, "error");
   });
 
   window.addEventListener("unhandledrejection", function (ev) {
