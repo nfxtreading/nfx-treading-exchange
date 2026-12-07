@@ -1235,6 +1235,24 @@
     border: 0 !important;
   }
 </style>
+
+<style id="nfx-stable-live-layout-fix">
+  #nfxLiveSuiteSection, #nfxLiveSuiteSection .nfx-live-panel,
+  #sixTokensSection, #globalMarketSection, #bottomChartSection,
+  #heroPriceReadout, #heroCandleCanvas, #globalLiveChartCanvas {
+    animation: none !important;
+    transition: none !important;
+    transform: none !important;
+  }
+  #heroPriceReadout, #chartLivePrice, #marketNfxPrice, #globalMarketNfxPrice {
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    min-height: 1.35em;
+  }
+  #heroCandleCanvas, #globalLiveChartCanvas { display:block; width:100%; height:190px; }
+  #globalLiveChartCanvas { min-height:190px; }
+</style>
+
 </head>
 <body>
 
@@ -1307,11 +1325,12 @@
               <div class="hlc-pair"><span class="hlc-dot"></span><span id="heroTokenPairTitle">NFX Token</span></div>
               <div class="tf-row" id="heroTfRow">
                 <button class="tf-btn active" onclick="setChartTf('1S', this)">1S</button>
+                <button class="tf-btn" onclick="setChartTf('1M', this)">1M</button>
+                <button class="tf-btn" onclick="setChartTf('5M', this)">5M</button>
+                <button class="tf-btn" onclick="setChartTf('15M', this)">15M</button>
                 <button class="tf-btn" onclick="setChartTf('1H', this)">1H</button>
                 <button class="tf-btn" onclick="setChartTf('4H', this)">4H</button>
-                <button class="tf-btn" onclick="setChartTf('10H', this)">10H</button>
                 <button class="tf-btn" onclick="setChartTf('1D', this)">1D</button>
-                <button class="tf-btn" onclick="setChartTf('1W', this)">1W</button>
               </div>
             </div>
             <div class="hlc-price-row" id="heroPriceReadout">
@@ -1548,6 +1567,8 @@
           <tbody id="plansTableBody"></tbody>
         </table>
       </div>
+      <h3 style="margin:20px 0 10px;font-size:15px;">My Active Investments</h3>
+      <div class="table-box"><table><thead><tr><th>Investment ID</th><th>Amount</th><th>Daily Rate</th><th>Lock Period</th><th>Status</th><th>Unlock Date</th></tr></thead><tbody id="activeInvestmentsBody"><tr><td colspan="6" class="empty-msg">No active investments yet.</td></tr></tbody></table></div>
     </div>
   </section>
 
@@ -1787,6 +1808,15 @@
         <div class="field"><label>Starting Price ($)</label><input type="number" step="0.01" id="inStartPrice" value="5.00" /></div>
         <div class="field"><label>Current Price ($)</label><input type="number" step="0.01" id="inCurrPrice" value="5.00" /></div>
       </div>
+      <div class="field" style="margin-top:10px;padding:12px;border:1px solid rgba(255,255,255,.12);border-radius:12px;">
+        <label>NFX Token Logo — Master Admin Upload</label>
+        <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
+          <img id="nfxLogoPreview" alt="NFX logo preview" style="width:64px;height:64px;object-fit:contain;border-radius:50%;background:#fff;display:none;" />
+          <input type="file" id="nfxLogoUpload" accept="image/png,image/jpeg,image/webp" onchange="handleAdminNfxLogoUpload(event)" style="max-width:260px;" />
+          <button class="btn btn-gold" type="button" onclick="saveAdminNfxLogo()">Save NFX Logo</button>
+        </div>
+        <div class="view-desc" style="margin-top:6px;">After saving, the uploaded logo will sync to the NFX logo areas on all members’ devices.</div>
+      </div>
       <div style="display:flex;justify-content:flex-end;margin-top:8px;"><button class="btn btn-gold" onclick="saveAdminTokenSettings()">Save Token Settings</button></div>
       <h3 style="margin:16px 0 8px;font-size:14px;">NFX Automatic Price Movement (Admin Master)</h3>
       <div class="form-cols" id="nfxAutoPriceControls">
@@ -1956,7 +1986,8 @@
         </div>
       </div>
       <div class="form-cols">
-        <div class="field"><label>Member Auth UID</label><input type="text" id="admTargetAuthUid" placeholder="Firebase Auth UID" /></div>
+        <div class="field"><label>Firebase Auth UID অথবা NFX Member UID</label><input type="text" id="admTargetAuthUid" placeholder="Auth UID / NFX-xxxxxx" autocomplete="off" /></div>
+        <div class="field"><label>Member Identity Verification</label><button type="button" class="btn btn-ghost" onclick="window.lookupAdminMemberIdentity()">Verify Member UID</button><div id="admTargetMemberIdentity" style="margin-top:8px;padding:10px;border:1px solid rgba(255,255,255,.12);border-radius:8px;color:var(--text-muted);font-size:12px;">Enter an Auth UID or NFX Member UID, then verify to display the member identity.</div></div>
         <div class="field"><label>Wallet Balance (USDT)</label><input type="number" step="any" id="admWalletBal" placeholder="e.g. 500" /></div>
         <div class="field"><label>Team Members Count</label><input type="number" step="1" id="admTeamMembers" placeholder="e.g. 12" /></div>
         <div class="field"><label>Team Income (USDT)</label><input type="number" step="any" id="admTeamIncome" placeholder="e.g. 150" /></div>
@@ -2143,7 +2174,7 @@
     <div id="memberNotificationLoginNotice" style="display:none;margin-bottom:12px;"></div>
     <div class="modal-top"><h3>Member Login</h3><button class="x-btn" onclick="closeModal('loginModal')">&times;</button></div>
     <form onsubmit="onLogin(event)">
-      <div class="field"><label>Username / UID / Email</label><input type="text" id="lIdent" required /></div>
+      <div class="field"><label>Email Address</label><input type="email" id="lIdent" autocomplete="username" placeholder="Enter your registered email" required /></div>
       <div class="field"><label>Password</label><input type="password" id="lPass" required /></div>
       <div style="display:flex;justify-content:space-between;align-items:center;">
         <button type="button" class="btn btn-ghost" onclick="closeModal('loginModal'); openModal('forgotModal');">Forgot Password?</button>
@@ -2279,7 +2310,8 @@
       symbol: "NFX",
       startPrice: 5.00,
       price: 5.00,
-      change24h: "+12.36%"
+      change24h: "+12.36%",
+      logo: ""
     },
     addresses: {
       BEP20: "",
@@ -2296,7 +2328,7 @@
     avatarDataUrl: "",
     activeView: "home",
     symbolCandles: {},
-    timeframe: "10H",
+    timeframe: "1S",
     activeTradeSymbol: "NFX",
     nftCategory: "all",
     nftSubTab: "market",
@@ -2318,7 +2350,10 @@
       SOL: `<svg width="${px}" height="${px}" viewBox="0 0 36 36"><circle cx="18" cy="18" r="17" fill="#0f172a" stroke="#34d399" stroke-width="1.5"/><path d="M10 12h15l-3 3H7l3-3zm0 6h15l-3 3H7l3-3zm0 6h15l-3 3H7l3-3z" fill="#34d399"/></svg>`
     };
     const code = (symbol || "?").toString().toUpperCase().replace(/[^A-Z0-9]/g, "");
-    if (code === "NFX") return icons.NFX;
+    if (code === "NFX") {
+      const customLogo = appState.token && appState.token.logo;
+      return customLogo ? `<img class="token-logo-img nfx-custom-token-logo" width="${px}" height="${px}" src="${customLogo}" alt="NFX logo" loading="lazy">` : icons.NFX;
+    }
     const fallback = icons[code] || `<svg width="${px}" height="${px}" viewBox="0 0 36 36"><circle cx="18" cy="18" r="17" fill="#1f1420" stroke="#fbbf24" stroke-width="1.3"/><text x="18" y="22" text-anchor="middle" fill="#f9fafb" font-size="11" font-weight="800">${code.slice(0,2) || "?"}</text></svg>`;
     const logoUrl = `https://raw.githubusercontent.com/spothq/cryptocurrency-icons/master/128/color/${code.toLowerCase()}.png`;
     const fallbackEncoded = encodeURIComponent(fallback).replace(/'/g, "%27");
@@ -2530,7 +2565,7 @@
     const headerTitleEl = document.getElementById("headerBrandTitle"); if (headerTitleEl) headerTitleEl.textContent = appState.token.name + " Exchange";
     const heroHeadingEl = document.getElementById("heroBrandHeading"); if (heroHeadingEl) heroHeadingEl.innerHTML = `${appState.token.name.replace(" ", "<br>")}`;
     const heroPairEl = document.getElementById("heroTokenPairTitle"); if (heroPairEl) heroPairEl.textContent = `${appState.token.name}`;
-    const heroPriceEl = document.getElementById("heroPriceReadout"); if (heroPriceEl) heroPriceEl.innerHTML = `<span class="hlc-price-val">$${p.toFixed(4)}</span> <span class="pos" style="font-size:9.5px;font-weight:800;">&#9650; ${appState.token.change24h} (24h)</span>`;
+    const heroPriceEl = document.getElementById("heroPriceReadout"); if (heroPriceEl) heroPriceEl.innerHTML = `<span class="hlc-price-val">$${p.toFixed(6)}</span> <span class="pos" style="font-size:9.5px;font-weight:800;">&#9650; ${appState.token.change24h} (24h)</span>`;
     applyHeroBannerImage(appState.heroBannerImg || "1000112279.jpg", false);
 
     renderHeroFiveCoins();
@@ -2544,6 +2579,7 @@
     ensureSymbolCandles(appState.activeTradeSymbol);
     paintNfxPriceChart();
     paintCandles("tradeCandleCanvas", appState.symbolCandles[appState.activeTradeSymbol]);
+    window.applyNfxTokenLogo?.(appState.token.logo || "");
     renderProfilePanel();
   }
 
@@ -2638,7 +2674,7 @@
     paintNfxPriceChart();
   }
 
-  const NFX_TF_CONFIG = {"1S":1000,"1H":60000,"4H":240000,"10H":600000,"1D":3600000,"1W":21600000};
+  const NFX_TF_CONFIG = {"1S":1000,"1M":60000,"5M":300000,"15M":900000,"1H":3600000,"4H":14400000,"1D":86400000};
   window.__nfxLiveSamples = window.__nfxLiveSamples || [];
   function addNfxPriceSample(price, ts=Date.now()) {
     const arr=window.__nfxLiveSamples; arr.push({price:Number(price),ts:Number(ts)});
@@ -2646,7 +2682,7 @@
     while(arr.length>12000 || (arr.length && arr[0].ts<cutoff)) arr.shift();
   }
   function makeNfxCandles(tf) {
-    const step=NFX_TF_CONFIG[tf]||1000, now=Date.now(), samples=window.__nfxLiveSamples;
+    const step=NFX_TF_CONFIG[tf]||60000, now=Date.now(), samples=window.__nfxLiveSamples;
     if(!samples.length) addNfxPriceSample(appState.token.price||appState.token.startPrice||5,now);
     const usable=window.__nfxLiveSamples.filter(x=>x.ts>=now-7*24*60*60*1000);
     const groups=new Map();
@@ -2660,30 +2696,41 @@
     const c=coinsList.find(x=>x.symbol==="NFX");
     const title=document.getElementById("heroTokenPairTitle");if(title)title.textContent=(appState.token.name||"NFX Token")+" · LIVE";
     const priceEl=document.getElementById("heroPriceReadout");
-    if(priceEl){const chg=c?Number(c.chg)||0:0;priceEl.innerHTML=`<span class="hlc-price-val">$${Number(appState.token.price||0).toFixed(4)}</span> <span class="${chg>=0?"pos":"neg"}" style="font-size:9.5px;font-weight:800;">${chg>=0?"▲ +":"▼ "}${Math.abs(chg).toFixed(2)}% (24h)</span>`;}
+    if(priceEl){const chg=c?Number(c.chg)||0:0;priceEl.innerHTML=`<span class="hlc-price-val">$${Number(appState.token.price||0).toFixed(6)}</span> <span class="${chg>=0?"pos":"neg"}" style="font-size:9.5px;font-weight:800;">${chg>=0?"▲ +":"▼ "}${Math.abs(chg).toFixed(2)}% (24h)</span>`;}
+    if(typeof window.drawNfxGlobalChart==="function") window.drawNfxGlobalChart();
   }
 
   function paintCandles(canvasId, customSeries) {
     const canvas = document.getElementById(canvasId);
     if (!canvas) return;
     const ctx = canvas.getContext("2d");
-    const w = canvas.width;
-    const h = canvas.height;
-    ctx.clearRect(0, 0, w, h);
+    const cssRect = canvas.getBoundingClientRect();
+    const dpr = Math.max(1, Math.min(3, window.devicePixelRatio || 1));
+    const wCss = Math.max(1, cssRect.width || canvas.width);
+    const hCss = Math.max(1, cssRect.height || canvas.height);
+    const targetW = Math.round(wCss * dpr), targetH = Math.round(hCss * dpr);
+    if (canvas.width !== targetW || canvas.height !== targetH) { canvas.width = targetW; canvas.height = targetH; }
+    const w = canvas.width, h = canvas.height;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, wCss, hCss);
     ctx.fillStyle = "#060509";
-    ctx.fillRect(0, 0, w, h);
+    ctx.fillRect(0, 0, wCss, hCss);
 
     const data = customSeries || appState.candles;
     if (!data || !data.length) return;
-    const hi = Math.max(...data.map(d => d.high));
-    const lo = Math.min(...data.map(d => d.low));
-    const span = Math.max(0.000001, hi - lo);
+    const hiRaw = Math.max(...data.map(d => Number(d.high) || Number(d.close) || 0));
+    const loRaw = Math.min(...data.map(d => Number(d.low) || Number(d.close) || 0));
+    const center = (hiRaw + loRaw) / 2;
+    const naturalSpan = Math.max(0.000001, hiRaw - loRaw);
+    const span = Math.max(naturalSpan * 1.18, Math.abs(center) * 0.0008, 0.000001);
+    const hi = center + span / 2;
+    const lo = center - span / 2;
     const padX = 6;
     const rightAxisW = 38;
-    const chartW = w - padX - rightAxisW;
+    const chartW = wCss - padX - rightAxisW;
     const padY = 8;
-    const volH = Math.max(16, h * 0.2);
-    const candleAreaH = h - padY * 2 - volH - 4;
+    const volH = Math.max(14, hCss * 0.19);
+    const candleAreaH = hCss - padY * 2 - volH - 4;
     const step = chartW / data.length;
 
     ctx.strokeStyle = "rgba(255, 255, 255, 0.06)";
@@ -2718,16 +2765,16 @@
       ctx.lineTo(x, yLow);
       ctx.stroke();
 
-      const bw = Math.max(2.6, step * 0.58);
+      const bw = Math.max(3, Math.min(10, step * 0.66));
       const top = Math.min(yOpen, yClose);
-      const bh = Math.max(2.2, Math.abs(yClose - yOpen));
+      const bh = Math.max(2.8, Math.abs(yClose - yOpen));
       ctx.fillStyle = col;
       ctx.fillRect(x - bw / 2, top, bw, bh);
 
       const relVol = Math.min(1, 0.25 + (Math.abs(c.high - c.low) / span) * 2.4);
       const vh = Math.max(3, volH * relVol);
       ctx.fillStyle = up ? "rgba(16, 185, 129, 0.72)" : "rgba(244, 63, 94, 0.72)";
-      ctx.fillRect(x - bw / 2, h - 3 - vh, bw, vh);
+      ctx.fillRect(x - bw / 2, hCss - 3 - vh, bw, vh);
     });
 
     const latest = data[data.length - 1];
@@ -2745,7 +2792,7 @@
       ctx.stroke();
       ctx.restore();
 
-      const pillY = Math.max(6, Math.min(h - 14, yLive - 6));
+      const pillY = Math.max(6, Math.min(hCss - 14, yLive - 6));
       ctx.fillStyle = liveCol;
       ctx.fillRect(padX + chartW + 2, pillY, rightAxisW - 3, 12);
       ctx.fillStyle = "#ffffff";
@@ -2902,24 +2949,28 @@
     document.getElementById("swapRecvOut").textContent = `${recv.toFixed(4)} ${toSym}`;
   }
 
-  function executeSwap() {
+  async function executeSwap() {
     const fromSym = document.getElementById("swapFromSel").value;
     const toSym = document.getElementById("swapToSel").value;
     const amt = Number(document.getElementById("swapAmtInput").value) || 0;
     if (amt <= 0 || !fromSym || !toSym || fromSym === toSym) return notify("Choose two different coins and a positive amount.");
+    if (!window.auth?.currentUser || !appState.user.authUid) return notify("Please login before swapping.");
     const c1 = coinsList.find(c => c.symbol === fromSym) || { price: 1 };
     const c2 = coinsList.find(c => c.symbol === toSym) || { price: 1 };
-    const recv = ((amt * 0.99) * c1.price) / c2.price;
-    if (fromSym === "USDT") {
-      if (appState.user.usdt < amt) return notify("Insufficient USDT balance.");
-      appState.user.usdt -= amt;
+    const recv = ((amt * 0.99) * Number(c1.price || 1)) / Number(c2.price || 1);
+    const historyItem = { id: "SWAP-" + Date.now(), time: new Date().toISOString(), from: fromSym, to: toSym, amt: amt.toFixed(2), recv: recv.toFixed(4), status: "Completed" };
+    try {
+      await window.saveMemberSwapTransaction({ historyItem, fromSym, toSym, amount: amt, received: recv });
+      appState.swapHistory.unshift(historyItem);
+      if (fromSym === "USDT") appState.user.usdt = Number((appState.user.usdt - amt).toFixed(2));
+      if (toSym === "NFX") appState.user.nfx += recv;
+      renderSwapHistoryTable(); renderWalletPanel();
+      recordTx("Swap", `${amt.toFixed(2)} ${fromSym} → ${recv.toFixed(4)} ${toSym}`, historyItem.id, "Completed");
+      notify("Swap completed and saved to your account.");
+    } catch (err) {
+      console.error("Swap save failed:", err);
+      notify(err?.code === "permission-denied" ? "Firestore Rules blocked this member transaction. Ask the project Admin to enable secure member transaction writes; no balance was changed." : (err.message || "Swap could not be saved. No balance was changed."));
     }
-    if (toSym === "NFX") appState.user.nfx += recv;
-    appState.swapHistory.unshift({ time: new Date().toLocaleString(), from: fromSym, to: toSym, amt: amt.toFixed(2), recv: recv.toFixed(4), status: "Completed" });
-    renderSwapHistoryTable();
-    recordTx("Swap", `${amt.toFixed(2)} ${fromSym} → ${recv.toFixed(4)} ${toSym}`, "SWAP-" + Math.floor(10000 + Math.random() * 90000), "Completed");
-    renderWalletPanel();
-    notify("Swap completed.");
   }
 
   function renderSwapHistoryTable() {
@@ -2952,6 +3003,17 @@
         <td><button class="btn btn-crimson" onclick="investPlan(${i})">Invest Now</button></td>
       </tr>
     `).join("");
+  }
+
+  function renderActiveInvestments() {
+    const body = document.getElementById("activeInvestmentsBody");
+    if (!body) return;
+    const list = Array.isArray(appState.user.investments) ? appState.user.investments : [];
+    if (!list.length) { body.innerHTML = '<tr><td colspan="6" class="empty-msg">No active investments yet.</td></tr>'; return; }
+    body.innerHTML = list.slice().sort((a,b) => Number(b.createdAtMs||0)-Number(a.createdAtMs||0)).map(item => {
+      const unlock = Number(item.unlockAtMs || 0);
+      return `<tr><td>${String(item.id||"-")}</td><td>${Number(item.amount||0).toFixed(2)} USDT</td><td>${Number(item.dailyRate||0)}%</td><td>${Number(item.days||0)} days</td><td>${String(item.status||"Locked")}</td><td>${unlock ? new Date(unlock).toLocaleString() : "-"}</td></tr>`;
+    }).join("");
   }
 
   // The Firestore-backed implementation is attached by the Firebase module below.
@@ -3021,17 +3083,22 @@
     }
   }
 
-  function buyNftItem(id) {
+  async function buyNftItem(id) {
     const item = allNfts.find(x => x.id === id);
     if (!item) return;
-    if (appState.user.usdt < item.price) return notify(`Insufficient USDT balance ($${item.price.toLocaleString()} needed).`);
-    appState.user.usdt -= item.price;
-    appState.ownedNfts.unshift(item);
-    appState.nftHistory.unshift({ time: new Date().toLocaleString(), ...item });
-    recordTx("Investment", `-${item.price.toFixed(2)} USDT`, item.id, "Completed");
-    renderWalletPanel();
-    renderAllNfts();
-    notify(`Purchased ${item.name} (${item.rate}%/Day).`);
+    if (!window.auth?.currentUser || !appState.user.authUid) return notify("Please login before purchasing an NFT.");
+    const purchase = { ...item, time: new Date().toISOString(), purchaseId: "NFTBUY-" + Date.now() };
+    try {
+      await window.saveMemberNftPurchase({ purchase, price: Number(item.price) });
+      appState.user.usdt = Number((appState.user.usdt - item.price).toFixed(2));
+      appState.ownedNfts.unshift(purchase); appState.nftHistory.unshift(purchase);
+      recordTx("NFT Purchase", `-${item.price.toFixed(2)} USDT`, purchase.purchaseId, "Completed");
+      renderWalletPanel(); renderAllNfts();
+      notify(`Purchased ${item.name}; purchase and collection saved to your account.`);
+    } catch (err) {
+      console.error("NFT purchase save failed:", err);
+      notify(err?.code === "permission-denied" ? "Firestore Rules blocked this member purchase. No balance was changed; secure member transaction writes must be enabled first." : (err.message || "NFT purchase could not be saved. No balance was changed."));
+    }
   }
 
   function renderCommissionTable() {
@@ -3125,8 +3192,25 @@
     });
   }
   window.handleDepositQrUpload = async function(network,event) {
-    try { const file=event.target.files?.[0]; if(!file)return; const data=await adminImageDataUrl(file,420); appState.depositQrImages[network]=data; const preview=document.getElementById(`previewQr${network}`); if(preview){preview.src=data;preview.style.display="block";} notify(`${network} QR image ready. Press Save Deposit Addresses & QR Images.`); }
-    catch(err){notify(err.message||"QR image upload failed.");}
+    try {
+      if (!window.__isVerifiedAdmin) return notify("Master Admin login required.");
+      if (!["BEP20","TRC20","ERC20"].includes(network)) return notify("Invalid deposit network.");
+      const file=event.target.files?.[0]; if(!file)return;
+      if (!file.type.startsWith("image/")) throw new Error("Select a valid QR image.");
+      const data=await new Promise((resolve,reject)=>{
+        const reader=new FileReader(); reader.onerror=()=>reject(new Error("Could not read QR image."));
+        reader.onload=ev=>{ const img=new Image(); img.onerror=()=>reject(new Error("Invalid QR image.")); img.onload=()=>{
+          const scale=Math.min(1,360/Math.max(img.width,img.height)); const c=document.createElement("canvas");
+          c.width=Math.max(1,Math.round(img.width*scale)); c.height=Math.max(1,Math.round(img.height*scale));
+          const ctx=c.getContext("2d"); ctx.fillStyle="#fff"; ctx.fillRect(0,0,c.width,c.height); ctx.drawImage(img,0,0,c.width,c.height);
+          resolve(c.toDataURL("image/png"));
+        }; img.src=ev.target.result; }; reader.readAsDataURL(file);
+      });
+      if (data.length > 220000) throw new Error("QR image is too large for Firestore. Please upload a smaller/cropped QR image.");
+      appState.depositQrImages[network]=data;
+      const preview=document.getElementById(`previewQr${network}`); if(preview){preview.src=data;preview.style.display="block";}
+      notify(`${network} QR image ready. Press Save ${network} to publish it to all members.`);
+    } catch(err){notify(err.message||"QR image upload failed.");}
   };
   async function saveSettingsPatch(patch, success) {
     if(!window.__isVerifiedAdmin) return notify("Master Admin login required.");
@@ -3146,13 +3230,45 @@
       if(key==="withdrawalFeePct")refreshWithdrawFee();
     }catch(err){notify(err.message||"Could not save payment rule.");}
   };
+  window.applyNfxTokenLogo = function(data){
+    const clean = (typeof data === "string" && /^data:image\/(?:png|jpeg|webp);base64,/i.test(data)) ? data : "";
+    appState.token.logo = clean; window.__nfxLogoData = clean;
+    const preview=document.getElementById("nfxLogoPreview");
+    if(preview && clean){preview.src=clean;preview.style.display="block";}
+    document.querySelectorAll(".nfx-coin-icon, #chartLogo").forEach(el=>{
+      if(clean){el.innerHTML=`<img src="${clean}" alt="NFX" style="width:100%;height:100%;object-fit:contain;border-radius:50%;display:block;">`;el.style.background="transparent";el.style.overflow="hidden";}
+      else{el.textContent="NFX";el.style.background="#e11d48";}
+    });
+  };
+  window.handleAdminNfxLogoUpload = function(event){
+    if(!window.__isVerifiedAdmin){if(event?.target)event.target.value="";return notify("Master Admin login required.");}
+    const file=event?.target?.files?.[0];if(!file||!file.type.startsWith("image/"))return notify("Please choose a valid image file.");
+    const reader=new FileReader();reader.onerror=()=>notify("Could not read the selected logo image.");
+    reader.onload=ev=>{const img=new Image();img.onerror=()=>notify("Invalid logo image.");img.onload=()=>{
+      const max=256,scale=Math.min(1,max/Math.max(img.width,img.height));const c=document.createElement("canvas");
+      c.width=Math.max(1,Math.round(img.width*scale));c.height=Math.max(1,Math.round(img.height*scale));c.getContext("2d").drawImage(img,0,0,c.width,c.height);
+      let data=c.toDataURL("image/webp",0.78);if(data.length>150000)data=c.toDataURL("image/webp",0.55);
+      if(data.length>190000)return notify("Logo file is too large after compression. Please choose a smaller image.");
+      window.__pendingNfxLogo=data;const preview=document.getElementById("nfxLogoPreview");if(preview){preview.src=data;preview.style.display="block";}
+      notify("NFX logo ready. Press Save NFX Logo to publish it to all members.");
+    };img.src=ev.target.result;};reader.readAsDataURL(file);
+  };
+  window.saveAdminNfxLogo = async function(){
+    if(!window.__isVerifiedAdmin)return notify("Master Admin login required.");
+    const data=window.__pendingNfxLogo||appState.token.logo||"";if(!data)return notify("Choose an NFX logo image first.");
+    try{await setDoc(doc(db,"platformSettings","nfxSettings"),{nfxLogo:data,updatedAt:serverTimestamp()},{merge:true});window.applyNfxTokenLogo(data);window.__pendingNfxLogo="";notify("NFX logo saved and synced to all member devices.");}
+    catch(err){notify(err.message||"Could not save NFX logo. Check platformSettings write permission.");}
+  };
   window.saveAdminTokenSettings = async function(){
+    if(!window.__isVerifiedAdmin)return notify("Master Admin login required.");
     appState.token.name=document.getElementById("inTokName").value.trim()||"NFX Token";
     appState.token.symbol=document.getElementById("inTokSym").value.trim()||"NFX";
     appState.token.startPrice=Number(document.getElementById("inStartPrice").value)||0;
     appState.token.price=Number(document.getElementById("inCurrPrice").value)||0;
+    window.__nfxFallbackBasePrice=appState.token.price||appState.token.startPrice||5;
     syncDashboard();
-    await saveSettingsPatch({tokenName:appState.token.name,tokenSymbol:appState.token.symbol,startPrice:appState.token.startPrice,currentPrice:appState.token.price},"NFX token settings saved and broadcast.");
+    try{await setDoc(doc(db,"platformSettings","nfxSettings"),{tokenName:appState.token.name,tokenSymbol:appState.token.symbol,startPrice:appState.token.startPrice,currentPrice:appState.token.price,updatedAt:serverTimestamp()},{merge:true});notify("NFX token settings saved and broadcast to all member devices.");}
+    catch(err){notify(err.message||"Could not save NFX token settings. Check Firestore rules.");}
   };
   window.saveAdminMarketSettings = async function(){
     appState.token.change24h=document.getElementById("inChg24").value.trim()||"0%";
@@ -3163,39 +3279,35 @@
     await saveSettingsPatch(market,"Market information saved and broadcast.");
   };
   window.saveAdminDepositAddresses = async function(){
+    if (!window.__isVerifiedAdmin) return notify("Master Admin login required.");
     appState.addresses.BEP20=document.getElementById("inAddrBep20").value.trim();
     appState.addresses.TRC20=document.getElementById("inAddrTrc20").value.trim();
     appState.addresses.ERC20=document.getElementById("inAddrErc20").value.trim();
-    await saveSettingsPatch({addresses:appState.addresses,depositQrImages:appState.depositQrImages},"Deposit addresses and chain QR images saved.");
-    refreshDepositAddr();
+    try {
+      await setDoc(doc(db,"platformSettings","depositWallets"),{
+        addresses:{...appState.addresses}, depositQrImages:{...appState.depositQrImages}, updatedAt:serverTimestamp()
+      },{merge:true});
+      refreshDepositAddr();
+      notify("All deposit addresses and QR images saved and synced to member devices.");
+    } catch(err) { notify(err.message || "Could not save deposit settings. Check Firestore rules for platformSettings."); }
   };
   window.saveAdminDepositNetwork = async function(network){
     if (!window.__isVerifiedAdmin) return notify("Master Admin login required.");
     if (!["BEP20","TRC20","ERC20"].includes(network)) return notify("Invalid deposit network.");
     const inputId = network === "BEP20" ? "inAddrBep20" : network === "TRC20" ? "inAddrTrc20" : "inAddrErc20";
     const address = document.getElementById(inputId)?.value.trim() || "";
-    appState.addresses[network] = address;
+    const qrImage = appState.depositQrImages[network] || "";
+    if (qrImage && qrImage.length > 220000) return notify("QR image is too large. Upload a smaller QR image and save again.");
     try {
-      const settingsRef = doc(db,"platformSettings","global");
-      const settingsSnap = await getDoc(settingsRef);
-      const patch = {
-        [`addresses.${network}`]: address,
-        [`depositQrImages.${network}`]: appState.depositQrImages[network] || "",
-        updatedAt: serverTimestamp()
-      };
-      if (settingsSnap.exists()) {
-        await updateDoc(settingsRef, patch);
-      } else {
-        await setDoc(settingsRef, {
-          addresses: { ...appState.addresses },
-          depositQrImages: { ...appState.depositQrImages },
-          updatedAt: serverTimestamp()
-        });
-      }
+      await setDoc(doc(db,"platformSettings","depositWallets"),{
+        addresses:{[network]:address}, depositQrImages:{[network]:qrImage}, updatedAt:serverTimestamp()
+      },{merge:true});
+      appState.addresses[network] = address;
       refreshDepositAddr();
-      notify(`${network} deposit address and QR image saved for all members.`);
+      notify(`${network} deposit address and QR image saved and synced to all members.`);
     } catch(err) {
-      notify(err.message || `Could not save ${network} settings. Check Firestore rules.`);
+      console.error("Deposit wallet settings save failed", network, err);
+      notify(err.message || `Could not save ${network} settings. Verify Firestore rules in nfx-trading-live.`);
     }
   };
 
@@ -3601,14 +3713,17 @@
       const img = new Image();
       img.onload = function() {
         const canvas = document.createElement("canvas");
-        canvas.width = 360;
-        canvas.height = 360;
+        canvas.width = 320;
+        canvas.height = 320;
         const ctx = canvas.getContext("2d");
         const minSide = Math.min(img.width, img.height);
         const sx = (img.width - minSide) / 2;
         const sy = (img.height - minSide) / 2;
-        ctx.drawImage(img, sx, sy, minSide, minSide, 0, 0, 360, 360);
-        const compressed = canvas.toDataURL("image/jpeg", 0.84);
+        ctx.drawImage(img, sx, sy, minSide, minSide, 0, 0, 320, 320);
+        const compressed = canvas.toDataURL("image/jpeg", 0.72);
+        if (compressed.length > 700000) {
+          return notify("NFT image is still too large. Please choose a smaller image.");
+        }
         pendingAdminNftImgData = compressed;
         document.getElementById("admNftImgUrlInput").value = compressed;
         const prevImg = document.getElementById("admNftPreviewImg");
@@ -3731,6 +3846,9 @@
   import { getAnalytics } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-analytics.js";
   import {
     getAuth,
+    setPersistence,
+    browserLocalPersistence,
+    indexedDBLocalPersistence,
     createUserWithEmailAndPassword,
     deleteUser,
     signInWithEmailAndPassword,
@@ -3768,6 +3886,13 @@
     getAnalytics(app);
   } catch (e) {}
   const auth = getAuth(app);
+  // Explicit durable persistence keeps both Member and Master Admin signed in after refresh.
+  try {
+    await setPersistence(auth, browserLocalPersistence);
+  } catch (persistenceError) {
+    try { await setPersistence(auth, indexedDBLocalPersistence); }
+    catch (fallbackPersistenceError) { console.warn("Firebase local persistence unavailable:", fallbackPersistenceError); }
+  }
   const db = getFirestore(app);
   const investmentRanges = [
     { min: 50, max: 100, rate: 1.5 },
@@ -3778,6 +3903,31 @@
     { min: 1400, max: 2000, rate: 3.5 },
     { min: 2000, max: 3500, rate: 4.0 }
   ];
+
+  // All member-side financial writes go through Firestore transactions. The active Rules must explicitly permit these constrained writes.
+  window.saveMemberSwapTransaction = async function({ historyItem, fromSym, toSym, amount, received }) {
+    const member = auth.currentUser; if (!member) throw new Error("Please login before swapping.");
+    const userRef = doc(db, "users", member.uid);
+    await runTransaction(db, async tx => {
+      const snap = await tx.get(userRef); if (!snap.exists()) throw new Error("Member account was not found in Firestore.");
+      const data = snap.data();
+      const patch = { swapHistory: [historyItem, ...(Array.isArray(data.swapHistory) ? data.swapHistory : [])].slice(0,200), updatedAt: serverTimestamp() };
+      if (fromSym === "USDT") { const available = Number(data.walletBalance ?? data.usdt ?? 0); if (available < amount) throw new Error("Insufficient USDT balance."); patch.walletBalance = Number((available - amount).toFixed(2)); }
+      if (toSym === "NFX") patch.nfxBalance = Number((Number(data.nfxBalance ?? data.nfx ?? 0) + received).toFixed(8));
+      tx.update(userRef, patch);
+    });
+  };
+  window.saveMemberNftPurchase = async function({ purchase, price }) {
+    const member = auth.currentUser; if (!member) throw new Error("Please login before purchasing an NFT.");
+    const userRef = doc(db, "users", member.uid);
+    await runTransaction(db, async tx => {
+      const snap = await tx.get(userRef); if (!snap.exists()) throw new Error("Member account was not found in Firestore.");
+      const data = snap.data(); const available = Number(data.walletBalance ?? data.usdt ?? 0);
+      if (available < price) throw new Error(`Insufficient USDT balance ($${price.toLocaleString()} needed).`);
+      tx.update(userRef, { walletBalance: Number((available-price).toFixed(2)), ownedNfts: [purchase, ...(Array.isArray(data.ownedNfts)?data.ownedNfts:[])].slice(0,300), nftHistory: [purchase, ...(Array.isArray(data.nftHistory)?data.nftHistory:[])].slice(0,500), updatedAt: serverTimestamp() });
+    });
+  };
+  const escapeAdminText = value => String(value).replace(/[&<>"']/g, ch => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch]));
 
   window.investPlan = async function(rowIndex) {
     const range = investmentRanges[Number(rowIndex)];
@@ -3812,6 +3962,10 @@
         });
       });
       if (amountInput) amountInput.value = String(amount);
+      appState.user.investments = [...(Array.isArray(appState.user.investments) ? appState.user.investments : []), investment];
+      appState.user.usdt = Number((appState.user.usdt - amount).toFixed(2));
+      appState.user.hold = Number((appState.user.hold + amount).toFixed(2));
+      renderActiveInvestments(); renderWalletPanel();
       recordTx("Investment", `-${amount.toFixed(2)} USDT`, investmentId, "Locked");
       notify(`Investment locked: ${amount.toFixed(2)} USDT for ${days} days. It will return to available wallet balance after the lock period ends.`);
     } catch (err) {
@@ -3850,12 +4004,26 @@
       });
     } catch (err) { console.error("Matured investment release failed:", err); }
   }
-  // Share Firebase instances with the classic-script UI handlers.
+  // Share Firebase instances and Firestore helpers with the classic-script UI handlers.
   window.auth = auth;
   window.db = db;
+  window.doc = doc;
+  window.getDoc = getDoc;
+  window.setDoc = setDoc;
+  window.updateDoc = updateDoc;
+  window.collection = collection;
+  window.getDocs = getDocs;
+  window.runTransaction = runTransaction;
+  window.onSnapshot = onSnapshot;
+  window.deleteDoc = deleteDoc;
+  window.serverTimestamp = serverTimestamp;
 
   let unsubUserDoc = null;
   let unsubSettingsDoc = null;
+  let unsubNfxSettingsDoc = null;
+  let unsubDepositWalletsDoc = null;
+  let unsubNftOverridesCollection = null;
+  let hasDedicatedDepositWallets = false;
   let unsubAdminMemberCount = null;
   function startAdminMemberCountListener(isAdmin) {
     if (unsubAdminMemberCount) { unsubAdminMemberCount(); unsubAdminMemberCount = null; }
@@ -3913,7 +4081,13 @@
     appState.user.teamCommission = Number(data.teamCommission ?? 0);
     appState.user.joiningBonus = Number(data.joiningBonus ?? 0);
     appState.user.investments = Array.isArray(data.investments) ? data.investments : [];
+    appState.swapHistory = Array.isArray(data.swapHistory) ? data.swapHistory : [];
+    appState.ownedNfts = Array.isArray(data.ownedNfts) ? data.ownedNfts : [];
+    appState.nftHistory = Array.isArray(data.nftHistory) ? data.nftHistory : [];
     appState.user.dailyProfit = calculateVisibleDailyProfit(data);
+    if (typeof renderActiveInvestments === "function") renderActiveInvestments();
+    if (typeof renderSwapHistoryTable === "function") renderSwapHistoryTable();
+    if (typeof renderAllNfts === "function") renderAllNfts();
     if (window.renderNfxNotifications) window.renderNfxNotifications(cachedPlatformNotifications);
 
     const refCodeEl = document.getElementById("refCodeText");
@@ -3975,6 +4149,10 @@
   let nfxMovementConfig = null;
   let nfxLastHistoryWrite = 0;
   function nfxAdminAllowed(){return !!window.__isVerifiedAdmin;}
+  function isNfxMovementRunning(cfg){
+    if(!cfg) return false;
+    return cfg.running === true || String(cfg.running||"").toLowerCase() === "true" || String(cfg.status||"").toLowerCase() === "running";
+  }
   function calculateSharedNfxPrice(cfg, now=Date.now()) {
     const start=Number(cfg?.startPrice)||Number(appState.token.price)||5;
     const target=Number(cfg?.targetPrice)||start;
@@ -3987,7 +4165,7 @@
     return Math.max(0.00000001,progress>=1?target:base*(1+wave*amp));
   }
   function applySharedNfxPriceTick() {
-    if(!nfxMovementConfig || !nfxMovementConfig.running) return;
+    if(!isNfxMovementRunning(nfxMovementConfig)) return;
     const price=calculateSharedNfxPrice(nfxMovementConfig);
     const start=Number(nfxMovementConfig.startPrice)||price;
     appState.token.price=price;
@@ -3995,41 +4173,50 @@
     appState.token.change24h=pct.toFixed(2)+"%";
     const coin=coinsList.find(c=>c.symbol==="NFX"); if(coin){coin.price=price;coin.chg=pct;}
     addNfxPriceSample(price);
-    if(typeof syncDashboard==="function") syncDashboard();
-    if(typeof window.updateNfxMarketPrice==="function") window.updateNfxMarketPrice(price, pct);
-    if(typeof renderMarketsTable==="function") renderMarketsTable();
-    if(typeof paintNfxPriceChart==="function") paintNfxPriceChart();
-    if(typeof calcSwapQuote==="function") calcSwapQuote();
+    try{if(typeof syncDashboard==="function") syncDashboard();}catch(e){console.warn("NFX dashboard refresh:",e);}
+    try{if(typeof window.updateNfxMarketPrice==="function") window.updateNfxMarketPrice(price, pct);}catch(e){console.warn("NFX live market chart refresh:",e);}
+    try{if(typeof renderMarketsTable==="function") renderMarketsTable();}catch(e){}
+    try{if(typeof paintNfxPriceChart==="function") paintNfxPriceChart();}catch(e){}
+    try{if(typeof window.drawNfxGlobalChart==="function") window.drawNfxGlobalChart();}catch(e){}
+    try{if(typeof calcSwapQuote==="function") calcSwapQuote();}catch(e){}
   }
   function applyNfxFallbackPriceTick(){
     // Shared deterministic NFX reference-price movement when no Admin schedule is running.
     // All clients calculate the same value from the same time and fixed reference price.
-    if(nfxMovementConfig && (nfxMovementConfig.running || String(nfxMovementConfig.status||"").toLowerCase()==="paused")) return;
-    const base=Number(appState.token.startPrice)||Number(window.__nfxFallbackBasePrice)||Number(appState.token.price)||5;
+    if(nfxMovementConfig && (isNfxMovementRunning(nfxMovementConfig) || String(nfxMovementConfig.status||"").toLowerCase()==="paused")) return;
+    const base=Number(window.__nfxFallbackBasePrice)||Number(appState.token.startPrice)||Number(appState.token.price)||5;
     window.__nfxFallbackBasePrice=base;
     const now=Date.now();
     const wave=(Math.sin(now/19000)+Math.sin(now/47000)*0.48+Math.sin(now/83000)*0.22)/1.70;
-    const price=Math.max(0.00000001,base*(1+wave*0.0035));
+    const price=Math.max(0.00000001,base*(1+wave*0.0045));
     const pct=((price-base)/base)*100;
     appState.token.price=price;
     appState.token.change24h=pct.toFixed(2)+"%";
     const coin=coinsList.find(c=>c.symbol==="NFX");
     if(coin){coin.price=price;coin.chg=pct;}
     addNfxPriceSample(price);
-    if(typeof syncDashboard==="function") syncDashboard();
-    if(typeof window.updateNfxMarketPrice==="function") window.updateNfxMarketPrice(price,pct);
-    if(typeof renderMarketsTable==="function") renderMarketsTable();
-    if(typeof paintNfxPriceChart==="function") paintNfxPriceChart();
-    if(typeof calcSwapQuote==="function") calcSwapQuote();
+    try{if(typeof syncDashboard==="function") syncDashboard();}catch(e){console.warn("NFX dashboard refresh:",e);}
+    try{if(typeof window.updateNfxMarketPrice==="function") window.updateNfxMarketPrice(price,pct);}catch(e){console.warn("NFX live market chart refresh:",e);}
+    try{if(typeof renderMarketsTable==="function") renderMarketsTable();}catch(e){}
+    try{if(typeof paintNfxPriceChart==="function") paintNfxPriceChart();}catch(e){}
+    try{if(typeof window.drawNfxGlobalChart==="function") window.drawNfxGlobalChart();}catch(e){}
+    try{if(typeof calcSwapQuote==="function") calcSwapQuote();}catch(e){}
   }
   window.__applyNfxAutoPriceSnapshot = function(cfg){
     nfxMovementConfig=cfg||null;
     if(nfxClientMovementTimer){clearInterval(nfxClientMovementTimer);nfxClientMovementTimer=null;}
-    if(nfxMovementConfig?.running){
+    if(isNfxMovementRunning(nfxMovementConfig)){
       window.__nfxFallbackBasePrice=Number(nfxMovementConfig.startPrice)||Number(appState.token.startPrice)||Number(appState.token.price)||5;
       applySharedNfxPriceTick();
       nfxClientMovementTimer=setInterval(applySharedNfxPriceTick,1000);
-    } else if(!nfxMovementConfig || String(nfxMovementConfig.status||"").toLowerCase()!=="paused"){
+    } else if(String(nfxMovementConfig?.status||"").toLowerCase()==="paused"){
+      const paused=Number(nfxMovementConfig.pausedPrice)||Number(appState.token.price)||Number(appState.token.startPrice)||5;
+      appState.token.price=paused;
+      syncDashboard();
+      window.updateNfxMarketPrice?.(paused, Number(appState.token.change24h)||0);
+      paintNfxPriceChart();
+      if(window.drawNfxGlobalChart) window.drawNfxGlobalChart();
+    } else {
       nfxClientMovementTimer=setInterval(applyNfxFallbackPriceTick,1000);
       applyNfxFallbackPriceTick();
     }
@@ -4043,11 +4230,11 @@
     if(!nfxAdminAllowed()) return notify("Master Admin login required.");
     const target=Number(document.getElementById("nfxTargetPrice")?.value),hours=Number(document.getElementById("nfxMoveDurationHours")?.value),fluct=Number(document.getElementById("nfxMoveFluctuation")?.value);
     if(!(target>0)||!(hours>0)||!Number.isFinite(fluct)||fluct<0||fluct>20) return notify("Enter valid target price, duration and fluctuation (0–20%).");
-    try{await setDoc(doc(db,"platformSettings","global"),{nfxAutoPrice:{targetPrice:target,durationHours:hours,fluctuationPct:fluct,status:"Stopped",running:false},updatedAt:serverTimestamp()},{merge:true});notify("NFX movement settings saved.");}
+    try{await setDoc(doc(db,"platformSettings","nfxSettings"),{nfxAutoPrice:{targetPrice:target,durationHours:hours,fluctuationPct:fluct,status:"Stopped",running:false},updatedAt:serverTimestamp()},{merge:true});notify("NFX movement settings saved.");}
     catch(e){notify(e.message||"Could not save NFX movement settings.");}
   };
   async function nfxMovementTick(){
-    if(!nfxAdminAllowed()||!nfxMovementConfig||!nfxMovementConfig.running)return;
+    if(!nfxAdminAllowed()||!isNfxMovementRunning(nfxMovementConfig))return;
     const a=nfxMovementConfig, start=Number(a.startPrice)||Number(appState.token.price)||5, target=Number(a.targetPrice), startAt=Number(a.startAt)||Date.now(), duration=Math.max(1000,Number(a.durationMs)||Number(a.durationHours||24)*3600000);
     if(!(target>0))return;
     const progress=Math.min(1,Math.max(0,(Date.now()-startAt)/duration));
@@ -4056,36 +4243,67 @@
     const price=Math.max(0.00000001,progress>=1?target:base*(1+wave*amp));
     appState.token.price=price;const coin=coinsList.find(c=>c.symbol==="NFX");if(coin){coin.price=price;coin.chg=start?((price-start)/start)*100:0;}
     addNfxPriceSample(price);syncDashboard();
+    const livePct=start?((price-start)/start)*100:0;
+    if(typeof window.updateNfxMarketPrice==="function")window.updateNfxMarketPrice(price,livePct);
+    if(typeof paintNfxPriceChart==="function")paintNfxPriceChart();
+    if(typeof calcSwapQuote==="function")calcSwapQuote();
     const now=Date.now(),patch={currentPrice:price,nfxAutoPrice:{...a,startPrice:start,targetPrice:target,durationMs:duration,startAt,status:progress>=1?"Completed":"Running",running:progress<1},updatedAt:serverTimestamp()};
-    if(now-nfxLastHistoryWrite>=300000||progress>=1){nfxLastHistoryWrite=now;const history=(Array.isArray(a.history)?a.history:[]).concat([{price,ts:now}]).slice(-2016);patch.nfxPriceHistory=history;patch.nfxAutoPrice.history=history;nfxMovementConfig={...a,history};}
-    try{await setDoc(doc(db,"platformSettings","global"),patch,{merge:true});}catch(e){console.warn("NFX price broadcast failed",e);}
+    if(now-nfxLastHistoryWrite>=60000||progress>=1){nfxLastHistoryWrite=now;const history=(Array.isArray(a.history)?a.history:[]).concat([{price,ts:now}]).slice(-2016);patch.nfxPriceHistory=history;patch.nfxAutoPrice.history=history;nfxMovementConfig={...a,history};}
+    try{await setDoc(doc(db,"platformSettings","nfxSettings"),patch,{merge:true});}catch(e){console.warn("NFX price broadcast failed",e);}
     if(progress>=1){clearInterval(nfxMovementTimer);nfxMovementTimer=null; nfxMovementConfig={...a,running:false,status:"Completed"};const status=document.getElementById("nfxMoveStatus");if(status)status.value="Completed";}
   }
+  window.ensureNfxMovementWriter = function(){
+    if (nfxAdminAllowed() && isNfxMovementRunning(nfxMovementConfig) && !nfxMovementTimer) {
+      nfxMovementTimer = setInterval(nfxMovementTick, 15000);
+      nfxMovementTick();
+    }
+  };
   window.startNfxAutoPriceMovement = async function(){
     if(!nfxAdminAllowed()) return notify("Master Admin login required.");
     const target=Number(document.getElementById("nfxTargetPrice")?.value),hours=Number(document.getElementById("nfxMoveDurationHours")?.value),fluct=Number(document.getElementById("nfxMoveFluctuation")?.value);
     if(!(target>0)||!(hours>0)||!Number.isFinite(fluct)||fluct<0||fluct>20)return notify("Save valid movement settings first.");
     const a={targetPrice:target,durationHours:hours,durationMs:hours*3600000,startPrice:Number(appState.token.price)||Number(appState.token.startPrice)||5,startAt:Date.now(),fluctuationPct:fluct,status:"Running",running:true};
-    try{await setDoc(doc(db,"platformSettings","global"),{nfxAutoPrice:a,updatedAt:serverTimestamp()},{merge:true});nfxMovementConfig=a;window.__applyNfxAutoPriceSnapshot(a);if(nfxMovementTimer)clearInterval(nfxMovementTimer);nfxMovementTimer=setInterval(nfxMovementTick,30000);nfxMovementTick();const st=document.getElementById("nfxMoveStatus");if(st)st.value="Running";notify("NFX automatic price movement started.");}
+    try{await setDoc(doc(db,"platformSettings","nfxSettings"),{nfxAutoPrice:a,updatedAt:serverTimestamp()},{merge:true});nfxMovementConfig=a;window.__applyNfxAutoPriceSnapshot(a);if(nfxMovementTimer)clearInterval(nfxMovementTimer);nfxMovementTimer=setInterval(nfxMovementTick,15000);nfxMovementTick();const st=document.getElementById("nfxMoveStatus");if(st)st.value="Running";notify("NFX automatic price movement started.");}
     catch(e){notify(e.message||"Could not start NFX movement.");}
   };
   window.pauseNfxAutoPriceMovement = async function(){
     if(!nfxAdminAllowed()) return notify("Master Admin login required.");
     if(nfxMovementTimer)clearInterval(nfxMovementTimer);nfxMovementTimer=null;
-    const a=nfxMovementConfig||{};try{await setDoc(doc(db,"platformSettings","global"),{nfxAutoPrice:{...a,running:false,status:"Paused",pausedPrice:Number(appState.token.price)||0},updatedAt:serverTimestamp()},{merge:true});nfxMovementConfig={...a,running:false,status:"Paused"};window.__applyNfxAutoPriceSnapshot(nfxMovementConfig);const st=document.getElementById("nfxMoveStatus");if(st)st.value="Paused";notify("NFX automatic price movement paused.");}catch(e){notify(e.message||"Could not pause NFX movement.");}
+    const a=nfxMovementConfig||{};try{await setDoc(doc(db,"platformSettings","nfxSettings"),{nfxAutoPrice:{...a,running:false,status:"Paused",pausedPrice:Number(appState.token.price)||0},updatedAt:serverTimestamp()},{merge:true});nfxMovementConfig={...a,running:false,status:"Paused"};window.__applyNfxAutoPriceSnapshot(nfxMovementConfig);const st=document.getElementById("nfxMoveStatus");if(st)st.value="Paused";notify("NFX automatic price movement paused.");}catch(e){notify(e.message||"Could not pause NFX movement.");}
   };
 
   let adminNoticeImageData = "";
   let cachedPlatformNotifications = [];
+  let notificationAuthReady = false;
+  let refreshNoticeDisplayed = false;
   function currentMemberUidForNotices(){ return String(appState.user?.uid || "").trim(); }
   function safeNoticeText(v){ return String(v||"").replace(/[&<>"']/g, ch=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch])); }
   function visibleMemberNotices(list){
     const uid=currentMemberUidForNotices();
     return (Array.isArray(list)?list:[]).filter(n=>n.type!=="uid" || (uid && String(n.targetUid||"")===uid));
   }
+  function showLatestRefreshNotice(visible){
+    if (!notificationAuthReady || refreshNoticeDisplayed || !Array.isArray(visible) || !visible.length) return;
+    const latest = visible.slice().sort((a,b)=>Number(b.createdAt||0)-Number(a.createdAt||0))[0];
+    if (!latest || !latest.title) return;
+    refreshNoticeDisplayed = true;
+    const overlay = document.createElement("div");
+    overlay.id = "nfxRefreshNoticeOverlay";
+    overlay.style.cssText = "position:fixed;inset:0;z-index:100500;background:rgba(2,6,23,.78);display:flex;align-items:center;justify-content:center;padding:18px;";
+    const card = document.createElement("div");
+    card.style.cssText = `width:min(520px,100%);max-height:85vh;overflow:auto;background:${String(latest.color||"#25101b")};color:#fff;border:1px solid rgba(255,255,255,.22);border-radius:16px;padding:20px;box-shadow:0 20px 60px rgba(0,0,0,.5);`;
+    const tag = document.createElement("div"); tag.textContent = "NFX NOTIFICATION"; tag.style.cssText="font-size:11px;letter-spacing:1.5px;font-weight:900;opacity:.8;margin-bottom:10px;";
+    const title = document.createElement("h2"); title.textContent = String(latest.title||""); title.style.cssText="font-size:20px;font-weight:900;margin:0 0 10px;";
+    const desc = document.createElement("div"); desc.textContent = String(latest.description||""); desc.style.cssText="font-size:14px;line-height:1.6;white-space:pre-wrap;";
+    card.append(tag,title,desc);
+    if (latest.image) { const img=document.createElement("img"); img.src=String(latest.image); img.alt="Notification image"; img.style.cssText="display:block;max-width:100%;max-height:240px;object-fit:contain;margin:14px auto 0;border-radius:10px;"; card.appendChild(img); }
+    const close=document.createElement("button"); close.type="button"; close.textContent="OK, Close"; close.style.cssText="display:block;margin:18px 0 0 auto;border:0;border-radius:9px;padding:10px 18px;background:#d4af37;color:#111827;font-weight:900;cursor:pointer;"; close.addEventListener("click",()=>overlay.remove());
+    card.appendChild(close); overlay.appendChild(card); document.body.appendChild(overlay);
+  }
   window.renderNfxNotifications = function(list){
     cachedPlatformNotifications=Array.isArray(list)?list:[];
     const visible=visibleMemberNotices(cachedPlatformNotifications);
+    showLatestRefreshNotice(visible);
     const bellCount=document.getElementById("memberNotificationCount");
     if(bellCount) bellCount.textContent=String(visible.filter(n=>n.type!=="login").length);
     const listEl=document.getElementById("memberNotificationsList");
@@ -4163,28 +4381,31 @@
     unsubSettingsDoc = onSnapshot(settingsRef, (snap) => {
       if (!snap.exists()) return;
       const cfg = snap.data();
+      window.__legacyNfxSettings = cfg;
       if (Array.isArray(cfg.notifications)) window.renderNfxNotifications?.(cfg.notifications);
-      if (cfg.tokenName) appState.token.name = cfg.tokenName;
-      if (cfg.tokenSymbol) appState.token.symbol = cfg.tokenSymbol;
-      if (cfg.startPrice !== undefined) appState.token.startPrice = Number(cfg.startPrice);
-      if (cfg.currentPrice !== undefined) { appState.token.price = Number(cfg.currentPrice); addNfxPriceSample(appState.token.price); if(window.updateNfxMarketPrice)window.updateNfxMarketPrice(appState.token.price); if(typeof renderMarketsTable==="function")renderMarketsTable(); }
-      if (Array.isArray(cfg.nfxPriceHistory)) cfg.nfxPriceHistory.forEach(x=>{if(x&&Number.isFinite(Number(x.price)))addNfxPriceSample(Number(x.price),Number(x.ts)||Date.now());});
-      if (cfg.nfxAutoPrice && typeof cfg.nfxAutoPrice === "object") {
+      if (!window.__nfxSettingsHasPriceConfig) {
+        if (cfg.tokenName) appState.token.name = cfg.tokenName;
+        if (cfg.tokenSymbol) appState.token.symbol = cfg.tokenSymbol;
+        if (cfg.startPrice !== undefined) appState.token.startPrice = Number(cfg.startPrice);
+        if (cfg.currentPrice !== undefined) { appState.token.price = Number(cfg.currentPrice); addNfxPriceSample(appState.token.price); if(window.updateNfxMarketPrice)window.updateNfxMarketPrice(appState.token.price); if(typeof renderMarketsTable==="function")renderMarketsTable(); }
+        if (Array.isArray(cfg.nfxPriceHistory)) cfg.nfxPriceHistory.forEach(x=>{if(x&&Number.isFinite(Number(x.price)))addNfxPriceSample(Number(x.price),Number(x.ts)||Date.now());});
+      }
+      if (!window.__nfxSettingsHasPriceConfig && cfg.nfxAutoPrice && typeof cfg.nfxAutoPrice === "object") {
         const a=cfg.nfxAutoPrice;
         [ ["nfxTargetPrice",a.targetPrice],["nfxMoveDurationHours",a.durationHours],["nfxMoveFluctuation",a.fluctuationPct],["nfxMoveStatus",a.status|| (a.running?"Running":"Stopped")] ].forEach(([id,v])=>{const el=document.getElementById(id);if(el&&v!==undefined)el.value=v;});
         if(window.__applyNfxAutoPriceSnapshot) window.__applyNfxAutoPriceSnapshot(a);
-        if(a.running && window.__isVerifiedAdmin && !nfxMovementTimer){nfxMovementTimer=setInterval(nfxMovementTick,30000);nfxMovementTick();}
+        if(isNfxMovementRunning(a) && window.__isVerifiedAdmin && !nfxMovementTimer){nfxMovementTimer=setInterval(nfxMovementTick,15000);nfxMovementTick();}
       }
       if (cfg.change24h) appState.token.change24h = cfg.change24h;
       if (cfg.heroBannerImg && typeof applyHeroBannerImage === "function") {
         applyHeroBannerImage(cfg.heroBannerImg, false);
       }
-      if (cfg.addresses) {
+      if (cfg.addresses && !hasDedicatedDepositWallets) {
         appState.addresses = { ...appState.addresses, ...cfg.addresses };
         const addrFields={BEP20:"inAddrBep20",TRC20:"inAddrTrc20",ERC20:"inAddrErc20"};
         Object.entries(addrFields).forEach(([net,id])=>{const el=document.getElementById(id);if(el && cfg.addresses[net]!==undefined)el.value=cfg.addresses[net];});
       }
-      if (cfg.depositQrImages) {
+      if (cfg.depositQrImages && !hasDedicatedDepositWallets) {
         appState.depositQrImages={...appState.depositQrImages,...cfg.depositQrImages};
         ["BEP20","TRC20","ERC20"].forEach(net=>{const im=document.getElementById(`previewQr${net}`);if(im&&appState.depositQrImages[net]){im.src=appState.depositQrImages[net];im.style.display="block";}});
       }
@@ -4214,6 +4435,58 @@
         syncDashboard();
       }
     });
+    if (unsubDepositWalletsDoc) { unsubDepositWalletsDoc(); unsubDepositWalletsDoc = null; }
+    const depositWalletsRef = doc(db,"platformSettings","depositWallets");
+    unsubDepositWalletsDoc = onSnapshot(depositWalletsRef, (snap) => {
+      if (!snap.exists()) { hasDedicatedDepositWallets = false; return; }
+      hasDedicatedDepositWallets = true;
+      const wallets = snap.data();
+      if (wallets.addresses) {
+        appState.addresses = { ...appState.addresses, ...wallets.addresses };
+        const ids={BEP20:"inAddrBep20",TRC20:"inAddrTrc20",ERC20:"inAddrErc20"};
+        Object.entries(ids).forEach(([net,id])=>{const el=document.getElementById(id);if(el && wallets.addresses[net]!==undefined)el.value=wallets.addresses[net];});
+      }
+      if (wallets.depositQrImages) {
+        appState.depositQrImages = { ...appState.depositQrImages, ...wallets.depositQrImages };
+        ["BEP20","TRC20","ERC20"].forEach(net=>{const im=document.getElementById(`previewQr${net}`);if(im && appState.depositQrImages[net]){im.src=appState.depositQrImages[net];im.style.display="block";}});
+      }
+      if (typeof refreshDepositAddr === "function" && document.getElementById("dNet")) refreshDepositAddr();
+    }, (err) => console.error("Deposit wallet settings realtime listener error:", err));
+
+    // NFT overrides live in individual documents so large image data never inflates platformSettings/global.
+    if (unsubNftOverridesCollection) { unsubNftOverridesCollection(); unsubNftOverridesCollection = null; }
+    const nftOverridesItemsRef = collection(db, "platformSettings", "nftOverrides", "items");
+    unsubNftOverridesCollection = onSnapshot(nftOverridesItemsRef, (snap) => {
+      const remoteOverrides = {};
+      snap.forEach((itemSnap) => { remoteOverrides[itemSnap.id] = itemSnap.data(); });
+      if (Object.keys(remoteOverrides).length) {
+        try {
+          const cached = JSON.parse(localStorage.getItem("nfx_custom_nft_overrides") || "{}");
+          const merged = { ...cached, ...remoteOverrides };
+          localStorage.setItem("nfx_custom_nft_overrides", JSON.stringify(merged));
+        } catch (e) {}
+        if (typeof applyNftOverridesMap === "function") applyNftOverridesMap(remoteOverrides);
+      }
+    }, (err) => console.error("NFT overrides realtime listener error:", err));
+    if(unsubNfxSettingsDoc){unsubNfxSettingsDoc();unsubNfxSettingsDoc=null;}
+    unsubNfxSettingsDoc=onSnapshot(doc(db,"platformSettings","nfxSettings"),(snap)=>{
+      if(!snap.exists()){window.__nfxSettingsLoaded=false;window.__nfxSettingsHasPriceConfig=false;return;}
+      window.__nfxSettingsLoaded=true;const rawCfg=snap.data()||{};
+      window.__nfxSettingsHasPriceConfig = (rawCfg.nfxAutoPrice!==undefined || rawCfg.currentPrice!==undefined || rawCfg.startPrice!==undefined || rawCfg.tokenName!==undefined);
+      const cfg={...(window.__legacyNfxSettings||{}),...rawCfg};
+      if(cfg.tokenName)appState.token.name=cfg.tokenName;if(cfg.tokenSymbol)appState.token.symbol=cfg.tokenSymbol;
+      if(cfg.startPrice!==undefined)appState.token.startPrice=Number(cfg.startPrice);
+      [["inTokName",cfg.tokenName],["inTokSym",cfg.tokenSymbol],["inStartPrice",cfg.startPrice],["inCurrPrice",cfg.currentPrice]].forEach(([id,v])=>{const el=document.getElementById(id);if(el&&v!==undefined)el.value=v;});
+      if(cfg.currentPrice!==undefined&&Number(cfg.currentPrice)>0){if(!cfg.nfxAutoPrice||!cfg.nfxAutoPrice.running)appState.token.price=Number(cfg.currentPrice);addNfxPriceSample(Number(cfg.currentPrice));}
+      if(cfg.nfxLogo)window.applyNfxTokenLogo?.(cfg.nfxLogo);
+      if(Array.isArray(cfg.nfxPriceHistory)&&!window.__nfxHistorySeeded){window.__nfxHistorySeeded=true;window.__nfxLiveSamples=[];cfg.nfxPriceHistory.forEach(x=>{if(x&&Number.isFinite(Number(x.price)))addNfxPriceSample(Number(x.price),Number(x.ts)||Date.now());});}
+      if(cfg.nfxAutoPrice&&typeof cfg.nfxAutoPrice==="object"){
+        const a=cfg.nfxAutoPrice;window.__nfxFallbackBasePrice=(String(a.status||"").toLowerCase()==="completed"?Number(a.targetPrice):Number(a.startPrice))||Number(cfg.currentPrice)||Number(cfg.startPrice)||5;
+        [["nfxTargetPrice",a.targetPrice],["nfxMoveDurationHours",a.durationHours],["nfxMoveFluctuation",a.fluctuationPct],["nfxMoveStatus",a.status||(a.running?"Running":"Stopped")]].forEach(([id,v])=>{const el=document.getElementById(id);if(el&&v!==undefined)el.value=v;});
+        window.__applyNfxAutoPriceSnapshot?.(a);if(isNfxMovementRunning(a)&&window.__isVerifiedAdmin&&!nfxMovementTimer){nfxMovementTimer=setInterval(nfxMovementTick,15000);nfxMovementTick();}
+      }else{window.__nfxFallbackBasePrice=Number(cfg.currentPrice)||Number(cfg.startPrice)||Number(appState.token.startPrice)||5;window.__applyNfxAutoPriceSnapshot?.(null);}
+      syncDashboard();window.updateNfxMarketPrice?.(Number(appState.token.price)||Number(cfg.currentPrice)||5);paintNfxPriceChart();
+    },(err)=>console.error("NFX settings listener error:",err));
   }
 
   window.toggleRegisterPassword = function(id, button) {
@@ -4309,40 +4582,19 @@
 
   window.onLogin = async function(e) {
     e.preventDefault();
-    const rawId = document.getElementById("lIdent").value.trim();
+    const email = document.getElementById("lIdent").value.trim().toLowerCase();
     const pass = document.getElementById("lPass").value;
-    if (!rawId || !pass) return notify("Enter identifier and password.");
-
+    if (!email || !pass) return notify("Enter your registered email and password.");
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      return notify("Please enter your registered email address. Username and NFX UID login are disabled for account security.");
+    }
     try {
-      let targetEmail = "";
-
-      if (rawId.includes("@")) {
-        targetEmail = rawId.toLowerCase();
-      } else if (/^NFX-\d+$/i.test(rawId)) {
-        const snap = await getDocs(collection(db, "users"));
-        snap.forEach((d) => {
-          const val = d.data();
-          if (String(val.uid || "").toUpperCase() === rawId.toUpperCase()) {
-            targetEmail = val.email || "";
-          }
-        });
-      } else {
-        const unameSnap = await getDoc(doc(db, "usernames", rawId.toLowerCase()));
-        if (unameSnap.exists()) {
-          targetEmail = unameSnap.data().email || "";
-        }
-      }
-
-      if (!targetEmail) {
-        return notify("Account not found for this Username / UID / Email.");
-      }
-
-      const cred = await signInWithEmailAndPassword(auth, targetEmail, pass);
+      const cred = await signInWithEmailAndPassword(auth, email, pass);
       startUserRealtimeListener(cred.user.uid);
       closeModal("loginModal");
-      notify(`Signed in as ${rawId}.`);
+      notify(`Signed in as ${email}.`);
     } catch (err) {
-      notify(err.message || "Login failed.");
+      notify(err.message || "Email or password is incorrect.");
     }
   };
 
@@ -4405,14 +4657,55 @@
     tbody.innerHTML = rows.map(r => `<tr><td>Level ${r.level}</td><td>${esc(r.username)}</td><td>${esc(r.uid)}</td><td>${esc(r.email)}</td><td>${r.dailyProfit.toFixed(2)} USDT</td><td>${r.teamCommission.toFixed(2)} USDT</td></tr>`).join("");
   };
 
+  // Resolve either the Firebase Auth UID (users document ID) or the public NFX member UID.
+  // Registration stores users/{authUid} and keeps the public NFX-xxxxxx value in data.uid.
+  async function resolveMemberDocumentId(identifier) {
+    const key = String(identifier || "").trim();
+    if (!key) throw new Error("Enter the member Auth UID or NFX Member UID.");
+    const direct = await getDoc(doc(db, "users", key));
+    if (direct.exists()) return direct.id;
+    const all = await getDocs(collection(db, "users"));
+    const match = all.docs.find(d => {
+      const data = d.data() || {};
+      return String(data.uid || "").trim().toLowerCase() === key.toLowerCase() ||
+        String(data.authUid || "").trim() === key;
+    });
+    if (match) return match.id;
+    throw new Error(`Member not found. No users document matches Auth UID or Member UID: ${key}`);
+  }
+
+  window.lookupAdminMemberIdentity = async function() {
+    if (!window.__isVerifiedAdmin) return notify("Master Admin login required.");
+    const input = document.getElementById("admTargetAuthUid");
+    const box = document.getElementById("admTargetMemberIdentity");
+    const identifier = String(input?.value || "").trim();
+    if (!identifier) return notify("Enter Firebase Auth UID or NFX Member UID first.");
+    if (box) box.textContent = "Verifying member record…";
+    try {
+      const targetDocId = await resolveMemberDocumentId(identifier);
+      const snap = await getDoc(doc(db, "users", targetDocId));
+      if (!snap.exists()) throw new Error("Member record not found.");
+      const m = snap.data() || {};
+      if (input) input.value = identifier;
+      if (box) box.innerHTML = `<div style="color:#34d399;font-weight:800;margin-bottom:5px;">Member verified</div><div><b>Username:</b> ${escapeAdminText(String(m.username || "Not set"))}</div><div><b>Email:</b> ${escapeAdminText(String(m.email || "Not set"))}</div><div><b>NFX Member UID:</b> ${escapeAdminText(String(m.uid || "Not set"))}</div><div style="opacity:.75;word-break:break-all;"><b>Firebase Auth UID:</b> ${escapeAdminText(targetDocId)}</div>`;
+      const swipe = document.getElementById("admSwipeEnabled"); if (swipe) swipe.value = String(m.swipeEnabled !== false);
+      notify("Member identity verified. Check username and email before saving.");
+    } catch (err) {
+      if (box) box.textContent = err.message || "Could not verify member.";
+      notify(err.message || "Could not verify member.");
+    }
+  };
+
   window.adminPushMemberUpdate = async function(targetAuthUid, updates) {
     if (!window.__isVerifiedAdmin) return notify("Unauthorized: Admin session required.");
-    if (!targetAuthUid) return notify("Target member Auth UID is required.");
+    if (!targetAuthUid) return notify("Enter the Member Auth UID or NFX Member UID.");
     try {
-      await updateDoc(doc(db, "users", targetAuthUid), {
+      const targetDocId = await resolveMemberDocumentId(targetAuthUid);
+      await updateDoc(doc(db, "users", targetDocId), {
         ...updates,
         updatedAt: serverTimestamp()
       });
+      await window.lookupAdminMemberIdentity();
       notify("Member account updated live in Firestore.");
     } catch (err) {
       notify(err.message || "Failed to update member.");
@@ -4461,15 +4754,17 @@
         const net=cfg.network;
         const address=String(raw||"").trim();
         const qr=appState.depositQrImages?.[net]||"";
-        await setDoc(doc(db,"platformSettings","global"),{addresses:{[net]:address},depositQrImages:{[net]:qr},updatedAt:serverTimestamp()},{merge:true});
+        await setDoc(doc(db,"platformSettings","depositWallets"),{addresses:{[net]:address},depositQrImages:{[net]:qr},updatedAt:serverTimestamp()},{merge:true});
         appState.addresses[net]=address; refreshDepositAddr();
       } else if(cfg.memberKey) {
-        const uid=document.getElementById("admTargetAuthUid")?.value.trim();
-        if(!uid) return notify("Enter or load the Member Auth UID first.");
+        const identifier=document.getElementById("admTargetAuthUid")?.value.trim();
+        if(!identifier) return notify("Enter or load the Member Auth UID or NFX Member UID first.");
         if(cfg.boolean && raw==="") return notify("Choose Enabled or Disabled first.");
         const value=cfg.boolean ? raw==="true" : (cfg.numeric ? Number(raw) : raw);
         if(cfg.numeric && !Number.isFinite(value)) return notify("Enter a valid number.");
-        await updateDoc(doc(db,"users",uid),{[cfg.memberKey]:value,updatedAt:serverTimestamp()});
+        const targetDocId=await resolveMemberDocumentId(identifier);
+        await updateDoc(doc(db,"users",targetDocId),{[cfg.memberKey]:value,updatedAt:serverTimestamp()});
+        const targetInput=document.getElementById("admTargetAuthUid"); if(targetInput) targetInput.value=targetDocId;
       } else if(cfg.nft) {
         await window.submitAdminNftImageUpdate();
         return;
@@ -4490,11 +4785,13 @@
 
   window.setMemberSwipeEnabled = async function(uid, enabled) {
     if(!window.__isVerifiedAdmin) return notify("Master Admin login required.");
-    if(!uid) return notify("Member Auth UID is missing.");
+    if(!uid) return notify("Member Auth UID or NFX Member UID is missing.");
     try {
-      await updateDoc(doc(db,"users",uid),{swipeEnabled:Boolean(enabled),updatedAt:serverTimestamp()});
+      const targetDocId=await resolveMemberDocumentId(uid);
+      await updateDoc(doc(db,"users",targetDocId),{swipeEnabled:Boolean(enabled),updatedAt:serverTimestamp()});
+      const targetInput=document.getElementById("admTargetAuthUid"); if(targetInput) targetInput.value=targetDocId;
       const select=document.getElementById("admSwipeEnabled");
-      if(document.getElementById("admTargetAuthUid")?.value.trim()===uid && select) select.value=String(Boolean(enabled));
+      if(select) select.value=String(Boolean(enabled));
       notify(`Member Swipe Function ${enabled?"enabled":"disabled"} for this member.`);
       if(typeof window.submitAdminMemberSearch==="function") await window.submitAdminMemberSearch();
     } catch(err) { notify(err.message||"Could not update this member's Swipe setting."); }
@@ -4637,6 +4934,8 @@
       targetInput.value = authUid;
       targetInput.scrollIntoView({ behavior: "smooth", block: "center" });
       const row = (window.__lastAdminMemberResults || []).find(m => (m.authUid || m.docId) === authUid);
+      const identity = document.getElementById("admTargetMemberIdentity");
+      if (identity && row) identity.innerHTML = `<div style="color:#34d399;font-weight:800;margin-bottom:5px;">Selected member</div><div><b>Username:</b> ${escapeAdminText(String(row.username || "Not set"))}</div><div><b>Email:</b> ${escapeAdminText(String(row.email || "Not set"))}</div><div><b>NFX Member UID:</b> ${escapeAdminText(String(row.uid || "Not set"))}</div><div style="opacity:.75;word-break:break-all;"><b>Firebase Auth UID:</b> ${escapeAdminText(String(row.authUid || row.docId || authUid))}</div>`;
       const swipe = document.getElementById("admSwipeEnabled");
       if (swipe && row) swipe.value = String(row.swipeEnabled !== false);
     }
@@ -4755,10 +5054,8 @@
     } catch (e) {}
 
     try {
-      await setDoc(doc(db, "platformSettings", "global"), {
-        nftOverrides: {
-          [nftId]: patchObj
-        },
+      await setDoc(doc(db, "platformSettings", "nftOverrides", "items", nftId), {
+        ...patchObj,
         updatedAt: serverTimestamp()
       }, { merge: true });
       notify(`Updated ${nftId} (${updatedName}) & synced live across all members!`);
@@ -4994,7 +5291,8 @@
 
   function applyAdminAccessUI(isAdmin, labelText) {
     window.__isVerifiedAdmin = Boolean(isAdmin);
-    if (isAdmin) startAdminRequestListeners(); else stopAdminRequestListeners();
+    if (isAdmin) { startAdminRequestListeners(); window.ensureNfxMovementWriter?.(); }
+    else { stopAdminRequestListeners(); if (nfxMovementTimer) { clearInterval(nfxMovementTimer); nfxMovementTimer = null; } }
     const navAdmin = document.getElementById("navAdminBtn");
     const homeAdmin = document.getElementById("homeAdminTile");
     const adminView = document.getElementById("view-admin");
@@ -5088,6 +5386,8 @@
       memberRequestUnsubs=[];
       applyAdminAccessUI(false, "Guest");
     }
+    notificationAuthReady = true;
+    if (window.renderNfxNotifications) window.renderNfxNotifications(cachedPlatformNotifications);
   });
 </script>
 <script>
@@ -5321,6 +5621,7 @@
         </div>
       `;
     }).join("");
+    window.applyNfxTokenLogo?.(window.__nfxLogoData || "");
   }
 
   window.setGlobalCategory = function (cat, btn) {
@@ -5355,6 +5656,7 @@
         <td>${formatCompact(t.marketCap)}</td><td>${formatCompact(t.volume24h)}</td>
         <td><button class="btn btn-crimson" style="padding:4px 10px;font-size:11px;">Chart</button></td>
       </tr>`;
+    window.applyNfxTokenLogo?.(window.__nfxLogoData || "");
   };
 
   window.updateNfxMarketPrice = function(price, change24h) {
@@ -5410,6 +5712,7 @@
     const pos = t.change24h >= 0;
     const logo = document.getElementById("chartLogo");
     if (logo) { logo.textContent = t.badge; logo.style.background = t.color; }
+    if (t.symbol === "NFX") window.applyNfxTokenLogo?.(window.__nfxLogoData || "");
     const title = document.getElementById("chartPairTitle");
     if (title) title.textContent = `${t.symbol} / USDT`;
     const priceEl = document.getElementById("chartLivePrice");
@@ -5498,6 +5801,8 @@
     }
   }
 
+  window.drawNfxGlobalChart = drawGlobalChart;
+
   function tickLivePrices() {
     renderSixTokens();
     window.renderGlobalMarketTable();
@@ -5511,7 +5816,7 @@
   updateChartHeader();
   drawGlobalChart();
   window.addEventListener("resize", drawGlobalChart);
-  setInterval(tickLivePrices, 1000);
+  window.__nfxGlobalMarketTimer = setInterval(tickLivePrices, 1000);
 })();
 </script>
 <script>
@@ -5593,5 +5898,158 @@
 
 
 
+<script>
+/* NFX local preview: smooth price feed + exchange-style OHLC candles. */
+(function(){
+  // Local-file preview only. Hosted pages continue to use the Firebase live feed.
+  if (location.protocol === 'http:' || location.protocol === 'https:') return;
+  if (window.__nfxSmoothLocalPreviewStarted) return;
+  window.__nfxSmoothLocalPreviewStarted = true;
+  // Local preview must have one and only one renderer. Stop older duplicate painters.
+  ['__liveMarketInterval','__marketRestInterval','__btcCandleInterval','__nfxGlobalMarketTimer'].forEach(k=>{
+    if(window[k]){clearInterval(window[k]);window[k]=null;}
+  });
+  try{if(window.__marketSocket){window.__marketSocket.close();window.__marketSocket=null;}}catch(e){}
+  const $ = id => document.getElementById(id);
+  const num = v => { const n=Number(v); return Number.isFinite(n)?n:0; };
+  const readDisplayedPrice = el => {
+    if(!el) return NaN;
+    const m=String(el.textContent||'').replace(/,/g,'').match(/[0-9]+(?:\.[0-9]+)?/);
+    return m?Number(m[0]):NaN;
+  };
+  let base=num($('inStartPrice')&&$('inStartPrice').value);
+  if(!(base>0)) base=readDisplayedPrice($('heroPriceReadout'));
+  if(!(base>0)) base=5;
+  const startedAt=Date.now();
+  let lastPrice=base, lastPaint=0, lastText=0, lastSwap=0, lastTick=0;
+  const candles=[];
+  const maxBars=42;
+  const timeframeMs={ '1S':1000,'1M':60000,'5M':300000,'15M':900000,'1H':3600000,'4H':14400000,'1D':86400000 };
+  const priceFmt=p=>'$'+p.toFixed(6);
+  const getHeroTf=()=>{
+    const b=document.querySelector('#heroTfRow .tf-btn.active');
+    const t=b?String(b.textContent||'1S').trim().toUpperCase():'1S';
+    return timeframeMs[t]?t:'1S';
+  };
+  const getGlobalTf=()=>{
+    const b=document.querySelector('[data-tf].active');
+    const t=b?String(b.getAttribute('data-tf')||'1s').trim().toUpperCase():'1S';
+    return timeframeMs[t]?t:'1S';
+  };
+  function smoothPrice(now){
+    const t=(now-startedAt)/1000;
+    // Continuous low-amplitude motion: no random per-second jumps or abrupt resets.
+    const wave=(Math.sin(t/13.7)*0.00072)+(Math.sin(t/37.9)*0.00048)+(Math.sin(t/91.3)*0.00031)+(Math.sin(t/5.8)*0.00009);
+    const drift=(Math.sin(t/240)*0.00055);
+    return Math.max(0.00000001,base*(1+wave+drift));
+  }
+  function seedCandles(now,tf,price){
+    candles.length=0;
+    const step=timeframeMs[tf]||1000, bucket=Math.floor(now/step)*step;
+    for(let i=maxBars-1;i>=0;i--){
+      const ts=bucket-i*step;
+      const p=base*(1+Math.sin((ts-startedAt)/137000)*0.00055+Math.sin((ts-startedAt)/31000)*0.0003);
+      const prev=base*(1+Math.sin((ts-step-startedAt)/137000)*0.00055+Math.sin((ts-step-startedAt)/31000)*0.0003);
+      const wiggle=Math.abs(Math.sin(ts/17000))*base*0.00018;
+      candles.push({ts,open:prev,close:p,high:Math.max(prev,p)+wiggle,low:Math.max(0.00000001,Math.min(prev,p)-wiggle),volume:0.35+Math.abs(Math.sin(ts/23000))*0.65});
+    }
+    const c=candles[candles.length-1]; c.close=price;c.high=Math.max(c.high,price);c.low=Math.min(c.low,price);
+  }
+  let activeTf=getHeroTf();
+  seedCandles(Date.now(),activeTf,base);
+  function updateCandle(price,now,tf){
+    const step=timeframeMs[tf]||1000, bucket=Math.floor(now/step)*step;
+    let c=candles[candles.length-1];
+    if(!c || c.ts!==bucket){
+      const open=c?c.close:lastPrice;
+      c={ts:bucket,open,close:price,high:Math.max(open,price),low:Math.min(open,price),volume:0.2};
+      candles.push(c); if(candles.length>maxBars)candles.shift();
+    } else {
+      c.close=price;c.high=Math.max(c.high,price);c.low=Math.min(c.low,price);
+      c.volume=Math.min(1.5,c.volume+Math.abs(price-lastPrice)/Math.max(base,1e-8)*30+0.00008);
+    }
+  }
+  function drawExchangeChart(id,data){
+    const canvas=$(id); if(!canvas)return;
+    const rect=canvas.getBoundingClientRect(); if(rect.width<20||rect.height<20)return;
+    const dpr=Math.max(1,Math.min(2,window.devicePixelRatio||1));
+    const W=Math.round(rect.width*dpr),H=Math.round(rect.height*dpr);
+    if(canvas.width!==W||canvas.height!==H){canvas.width=W;canvas.height=H;}
+    const ctx=canvas.getContext('2d');ctx.setTransform(dpr,0,0,dpr,0,0);
+    const w=rect.width,h=rect.height;ctx.clearRect(0,0,w,h);
+    ctx.fillStyle='#070a10';ctx.fillRect(0,0,w,h);
+    if(!data||!data.length)return;
+    const left=9,right=55,top=10,bottom=19,volH=Math.max(13,h*.17);
+    const plotW=Math.max(10,w-left-right),priceH=Math.max(12,h-top-bottom-volH-4);
+    let hi=Math.max(...data.map(c=>c.high)),lo=Math.min(...data.map(c=>c.low));
+    const latest=data[data.length-1].close;
+    const range=Math.max(hi-lo,Math.abs(latest)*0.0007,1e-7);
+    hi+=range*.13;lo-=range*.13;
+    const y=v=>top+(hi-v)/(hi-lo)*priceH;
+    // Subtle price grid and right-side scale.
+    ctx.font='9px Arial';ctx.textAlign='left';ctx.fillStyle='rgba(205,215,230,.72)';ctx.strokeStyle='rgba(150,165,185,.13)';ctx.lineWidth=1;
+    for(let i=0;i<=4;i++){
+      const yy=top+priceH*i/4,val=hi-(hi-lo)*i/4;
+      ctx.beginPath();ctx.moveTo(left,yy);ctx.lineTo(w-right+1,yy);ctx.stroke();
+      ctx.fillText(val.toFixed(6),w-right+5,yy+3);
+    }
+    const slot=plotW/data.length,bw=Math.max(2,Math.min(9,slot*.58));
+    // Volume bars are anchored below the price plot, as on an exchange chart.
+    const maxVol=Math.max(.01,...data.map(c=>c.volume||.01));
+    data.forEach((c,i)=>{
+      const x=left+i*slot+slot/2,up=c.close>=c.open,col=up?'#16c784':'#ea3943';
+      const yh=y(c.high),yl=y(c.low),yo=y(c.open),yc=y(c.close);
+      ctx.strokeStyle=col;ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(x,yh);ctx.lineTo(x,yl);ctx.stroke();
+      const bodyTop=Math.min(yo,yc),bodyH=Math.max(1.6,Math.abs(yc-yo));
+      ctx.fillStyle=col;ctx.fillRect(x-bw/2,bodyTop,bw,bodyH);
+      const vh=Math.max(2,(volH-2)*(c.volume||.01)/maxVol);
+      ctx.globalAlpha=.55;ctx.fillRect(x-bw/2,h-bottom-vh,bw,vh);ctx.globalAlpha=1;
+    });
+    // Live-price dotted guide and compact value tag.
+    const ly=y(latest),up=data[data.length-1].close>=data[data.length-1].open,live=up?'#16c784':'#ea3943';
+    ctx.save();ctx.setLineDash([3,3]);ctx.strokeStyle=live;ctx.beginPath();ctx.moveTo(left,ly);ctx.lineTo(w-right,ly);ctx.stroke();ctx.restore();
+    ctx.fillStyle=live;ctx.fillRect(w-right+1,Math.max(3,Math.min(h-15,ly-7)),right-3,14);
+    ctx.fillStyle='#fff';ctx.font='bold 8px Arial';ctx.textAlign='center';ctx.fillText(latest.toFixed(6),w-right/2,Math.max(13,Math.min(h-5,ly+3)));
+    // Small time labels; no decorative zig-zag line overlay.
+    ctx.fillStyle='rgba(180,190,205,.55)';ctx.font='8px Arial';ctx.textAlign='left';
+    ctx.fillText('−'+(data.length-1)+' bars',left,h-4);ctx.textAlign='right';ctx.fillText('LIVE',w-right,h-4);
+  }
+  function update(now){
+    if(!lastTick) lastTick=now;
+    if(now-lastTick<1000){requestAnimationFrame(update);return;}
+    const elapsed=now-lastTick;
+    lastTick=now;
+    const price=smoothPrice(now);
+    const heroTf=getHeroTf(),globalTf=getGlobalTf();
+    if(heroTf!==activeTf){activeTf=heroTf;seedCandles(now,activeTf,price);}
+    updateCandle(price,now,activeTf);
+    // Keep a separate timeframe bucket for the lower/global chart.
+    const globalData=globalTf===activeTf?candles:(function(){
+      const step=timeframeMs[globalTf]||1000,bucket=Math.floor(now/step)*step;
+      if(!window.__nfxLocalGlobalCandles||window.__nfxLocalGlobalTf!==globalTf){window.__nfxLocalGlobalTf=globalTf;window.__nfxLocalGlobalCandles=candles.map(c=>({...c}));}
+      const arr=window.__nfxLocalGlobalCandles;let c=arr[arr.length-1];
+      if(!c||c.ts!==bucket){c={ts:bucket,open:lastPrice,close:price,high:Math.max(lastPrice,price),low:Math.min(lastPrice,price),volume:.2};arr.push(c);if(arr.length>maxBars)arr.shift();}
+      else{c.close=price;c.high=Math.max(c.high,price);c.low=Math.min(c.low,price);c.volume=Math.min(1.5,(c.volume||.2)+Math.abs(price-lastPrice)/Math.max(base,1e-8)*30+.00008);}
+      return arr;
+    })();
+    lastPrice=price;
+    if(now-lastText>=1000){
+      const pct=(price-base)/base*100,formatted=priceFmt(price);
+      const hero=$('heroPriceReadout');if(hero)hero.innerHTML='<span class="hlc-price-val">'+formatted+'</span> <span class="'+(pct>=0?'pos':'neg')+'" style="font-size:9.5px;font-weight:800;">'+(pct>=0?'▲ +':'▼ ')+Math.abs(pct).toFixed(2)+'% (24h)</span>';
+      ['marketNfxPrice','globalMarketNfxPrice','chartLivePrice'].forEach(id=>{const e=$(id);if(e)e.textContent=formatted;});
+      const ch=$('chartLiveChange');if(ch){ch.textContent=(pct>=0?'+':'')+pct.toFixed(2)+'%';ch.className='nfx-chg-pill '+(pct>=0?'pos':'neg');}
+      const pair=$('chartPairTitle');if(pair)pair.textContent='NFX / USDT · LIVE';
+      const sub=$('chartSubLabel');if(sub)sub.textContent='NFX Token · Smooth live candlestick feed';
+      lastText=now;
+    }
+    if(now-lastPaint>=1000){drawExchangeChart('heroCandleCanvas',candles);drawExchangeChart('globalLiveChartCanvas',globalData);lastPaint=now;}
+    if(now-lastSwap>=1000){try{if(typeof window.calcSwapQuote==='function')window.calcSwapQuote();}catch(e){}lastSwap=now;}
+    requestAnimationFrame(update);
+  }
+  requestAnimationFrame(update);
+  window.addEventListener('resize',()=>{drawExchangeChart('heroCandleCanvas',candles);drawExchangeChart('globalLiveChartCanvas',window.__nfxLocalGlobalCandles||candles);});
+  document.querySelectorAll('#heroTfRow .tf-btn,[data-tf]').forEach(b=>b.addEventListener('click',()=>{setTimeout(()=>{activeTf=getHeroTf();seedCandles(Date.now(),activeTf,lastPrice);drawExchangeChart('heroCandleCanvas',candles);drawExchangeChart('globalLiveChartCanvas',window.__nfxLocalGlobalCandles||candles);},0);}));
+})();
+</script>
 </body>
 </html>
