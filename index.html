@@ -2077,6 +2077,16 @@
         <button class="btn btn-crimson" onclick="submitAdminFullMemberDelete()">Delete All Member Firestore Data</button>
       </div>
       <div id="admSearchResultBox" class="stat-box" style="display:none;margin-bottom:12px;"></div>
+      <div class="stat-box" style="margin:12px 0;">
+        <div class="view-title">Assign Existing Member to Referral Owner</div>
+        <div class="view-desc">আগে থেকে Join করা Member-কে সঠিক Referral Owner-এর D1 তালিকায় যুক্ত বা স্থানান্তর করুন। Username, Email, NFX UID অথবা Auth UID ব্যবহার করুন।</div>
+        <div class="form-cols" style="margin-top:10px;">
+          <div class="field"><label>Existing Member (যাকে যুক্ত করবেন)</label><input id="admReferralChildQuery" placeholder="Member username / email / NFX UID / Auth UID" /></div>
+          <div class="field"><label>Referral Owner (যার Team-এ যুক্ত হবে)</label><input id="admReferralParentQuery" placeholder="Owner username / email / NFX UID / Auth UID" /></div>
+        </div>
+        <button type="button" class="btn btn-gold" onclick="window.adminAssignExistingReferralMember()">Assign Member to Referral Owner</button>
+        <div id="admReferralAssignStatus" class="view-desc" style="margin-top:8px;">Assignment will update the member profile and referral directory together.</div>
+      </div>
       <div id="adminMemberDownlineBox" class="stat-box" style="display:none;margin:12px 0;">
         <div class="view-title">Selected Member — Full Account & Referral Management (D1–D10)</div>
         <div id="adminMemberDownlineSummary" class="view-desc">Select a member and open their team tree.</div>
@@ -2359,6 +2369,11 @@
 <div class="toast-banner" id="toastBanner"></div>
 
 <script>
+  // Shared HTML escaping helper: classic scripts and Firebase module callbacks both use it.
+  window.escapeAdminText = window.escapeAdminText || function(value) {
+    return String(value ?? "").replace(/[&<>\"']/g, ch => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch]));
+  };
+  function escapeAdminText(value) { return window.escapeAdminText(value); }
   const appState = {
     user: {
       username: "Guest",
@@ -2774,14 +2789,18 @@
   function paintCandles(canvasId, customSeries) {
     const canvas = document.getElementById(canvasId);
     if (!canvas) return;
-    const ctx = canvas.getContext("2d");
     const cssRect = canvas.getBoundingClientRect();
-    const dpr = Math.max(1, Math.min(3, window.devicePixelRatio || 1));
+    const dpr = Math.max(1, Math.min(2, window.devicePixelRatio || 1));
     const wCss = Math.max(1, cssRect.width || canvas.width);
     const hCss = Math.max(1, cssRect.height || canvas.height);
     const targetW = Math.round(wCss * dpr), targetH = Math.round(hCss * dpr);
     if (canvas.width !== targetW || canvas.height !== targetH) { canvas.width = targetW; canvas.height = targetH; }
-    const w = canvas.width, h = canvas.height;
+    // Render off-screen first; copy the finished frame in one operation to avoid
+    // visible clear/redraw flicker on Android browsers using Desktop site mode.
+    const buffer = canvas.__nfxFrameBuffer || (canvas.__nfxFrameBuffer = document.createElement("canvas"));
+    if (buffer.width !== targetW || buffer.height !== targetH) { buffer.width = targetW; buffer.height = targetH; }
+    const ctx = buffer.getContext("2d");
+    const w = buffer.width, h = buffer.height;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, wCss, hCss);
     ctx.fillStyle = "#060509";
@@ -2870,6 +2889,10 @@
       ctx.font = "bold 8px Inter, sans-serif";
       ctx.fillText(latest.close >= 100 ? latest.close.toFixed(0) : latest.close.toFixed(2), padX + chartW + 4, pillY + 9);
     }
+    const output = canvas.getContext("2d");
+    output.setTransform(1, 0, 0, 1, 0, 0);
+    output.clearRect(0, 0, canvas.width, canvas.height);
+    output.drawImage(buffer, 0, 0);
   }
 
   function renderMarketsTable() {
@@ -5402,6 +5425,48 @@
     }
   };
 
+  window.adminAssignExistingReferralMember = async function() {
+    if (!window.__isVerifiedAdmin || !auth.currentUser) return notify("Master Admin login required.");
+    const childQuery=String(document.getElementById("admReferralChildQuery")?.value||"").trim();
+    const parentQuery=String(document.getElementById("admReferralParentQuery")?.value||"").trim();
+    const status=document.getElementById("admReferralAssignStatus");
+    if(!childQuery||!parentQuery)return notify("Enter both the existing member and referral owner identifiers.");
+    const resolveExact=async(raw,label)=>{
+      const found=await findMatchingUsers(raw);
+      const key=String(raw).trim().toLowerCase();
+      const exact=found.filter(m=>[m.docId,m.authUid,m.uid,m.username,m.usernameLower,m.email,m.referralCode].some(v=>String(v||"").trim().toLowerCase()===key));
+      if(exact.length!==1)throw new Error(`${label}: exact unique member not found. Use the full username, email, NFX UID or Auth UID.`);
+      return exact[0];
+    };
+    try{
+      if(status)status.textContent="Checking both member accounts…";
+      const [child,parent]=await Promise.all([resolveExact(childQuery,"Existing member"),resolveExact(parentQuery,"Referral owner")]);
+      const childId=String(child.docId||child.authUid),parentId=String(parent.docId||parent.authUid);
+      if(!childId||!parentId)throw new Error("Could not resolve both Firebase Auth UIDs.");
+      if(childId===parentId)throw new Error("A member cannot be assigned to their own referral team.");
+      const directorySnap=await getDocs(collection(db,"referralCodes"));
+      const parentMap=new Map(directorySnap.docs.map(d=>{const v=d.data()||{};return [String(v.authUid||""),String(v.parentAuthUid||"")];}));
+      let cursor=parentId;const seen=new Set();
+      while(cursor&&!seen.has(cursor)){if(cursor===childId)throw new Error("This assignment would create a referral cycle. Choose another owner.");seen.add(cursor);cursor=parentMap.get(cursor)||"";}
+      const childRef=doc(db,"users",childId),parentRef=doc(db,"users",parentId);
+      const childCode=String(child.referralCode||("NFXR-"+childId.replace(/[^a-z0-9]/gi,"").slice(-8).toUpperCase()));
+      const parentCode=String(parent.referralCode||("NFXR-"+parentId.replace(/[^a-z0-9]/gi,"").slice(-8).toUpperCase()));
+      await runTransaction(db,async tx=>{
+        const [cs,ps]=await Promise.all([tx.get(childRef),tx.get(parentRef)]);
+        if(!cs.exists()||!ps.exists())throw new Error("One of the member records no longer exists.");
+        const c=cs.data()||{},p=ps.data()||{};
+        if(childId===parentId)throw new Error("A member cannot be assigned to themselves.");
+        tx.update(childRef,{referralCode:childCode,referrerAuthUid:parentId,referrerUid:String(p.uid||""),invitedBy:parentCode,updatedAt:serverTimestamp()});
+        tx.set(doc(db,"referralCodes",childCode),{authUid:childId,uid:String(c.uid||child.uid||""),referralCode:childCode,parentAuthUid:parentId,parentReferralCode:parentCode,isActive:(Array.isArray(c.investments)&&c.investments.some(inv=>inv&&inv.status==="Locked"&&Number(inv.amount||0)>0)),updatedAt:serverTimestamp()},{merge:true});
+        tx.set(doc(db,"referralCodes",parentCode),{authUid:parentId,uid:String(p.uid||parent.uid||""),referralCode:parentCode,parentAuthUid:p.referrerAuthUid||null,parentReferralCode:p.invitedBy||null,updatedAt:serverTimestamp()},{merge:true});
+      });
+      if(status)status.textContent=`Assigned ${child.username||child.uid||childId} under ${parent.username||parent.uid||parentId}. Referral tree updated.`;
+      notify(`Existing member assigned to ${parent.username||parent.uid||"Referral Owner"}'s team successfully.`);
+      await window.syncReferralDirectoryForAdmin?.();
+      await window.loadAdminMemberDownline(parentId);
+    }catch(err){console.error("Admin referral assignment failed:",err);if(status)status.textContent=`Assignment failed: ${err.message||err}`;notify(err.message||"Could not assign existing member.");}
+  };
+
   window.adminDeleteMemberAllData = async function(targetAuthUid) {
     if (!window.__isVerifiedAdmin) return notify("Unauthorized: Admin session required.");
     const cleanUid = String(targetAuthUid || "").trim();
@@ -5541,7 +5606,11 @@
       body.innerHTML = rows.map(x => type === "deposit"
         ? `<tr><td>${x.uid||"—"}<br><small>${requestDate(x.createdAt)}</small></td><td>${x.network||"—"}</td><td style="max-width:180px;word-break:break-all;">${x.depositAddress||x.address||"—"}</td><td style="max-width:170px;word-break:break-all;">${x.txid||"—"}</td><td>${money2(x.amount).toFixed(2)} USDT</td><td>${x.status==="Approved"?"Successful":x.status==="Rejected"?"Failed":x.status||"Pending"}${x.source==="admin_manual"?"<br><small>Admin credited</small>":""}</td></tr>`
         : `<tr><td>${x.uid||"—"}<br><small>${requestDate(x.createdAt)}</small></td><td>${x.network||"—"}</td><td style="max-width:180px;word-break:break-all;">${x.address||"—"}</td><td>${money2(x.amount).toFixed(2)} USDT<br><small>Fee: ${money2(x.fee).toFixed(2)} · Net: ${money2(x.receiveAmount).toFixed(2)} USDT</small></td><td style="word-break:break-all;">${x.payoutTxid||"—"}</td><td>${x.status==="Paid"?"Successful":x.status==="Rejected"?"Failed":x.status||"Pending"}</td></tr>`).join("");
-    } catch (err) { body.innerHTML = `<tr><td colspan="${type==='deposit'?6:6}" class="empty-msg">Unable to load history. Check Firestore rules.</td></tr>`; }
+    } catch (err) {
+      console.error(`${type} history load failed:`, err);
+      body.innerHTML = `<tr><td colspan="6" class="empty-msg">Unable to load ${type} history: ${escapeAdminText(err?.message || "Firestore permission denied")}</td></tr>`;
+      notify(`${type === "deposit" ? "Deposit" : "Withdrawal"} history error: ${err?.message || "Check Firestore Rules."}`);
+    }
   }
   let memberRequestUnsubs = [];
   window.refreshMemberWalletHistories = async function(){
@@ -5562,7 +5631,13 @@
       const unsub=onSnapshot(query(collection(db,col),where("authUid","==",auth.currentUser.uid)),snap=>{
         const mapped=snap.docs.map(d=>{const x=d.data();const dt=x.createdAt?.toDate?x.createdAt.toDate():new Date(x.createdAt||Date.now());const rawStatus=String(x.status||"Pending");const seenKey=`${col}:${d.id}`;const previous=memberSeenRequestStatuses.get(seenKey);if(previous&&previous!==rawStatus){const label=col==="depositRequests"?"Deposit":col==="withdrawRequests"?"Withdrawal":col==="swapRequests"?"Swap":col==="investmentRequests"?"Investment":"NFT purchase";if(["Approved","Paid"].includes(rawStatus))notify(`${label} successful.`);else if(["Rejected","Failed"].includes(rawStatus))notify(`${label} request failed. Reserved amount returned when applicable.`);}memberSeenRequestStatuses.set(seenKey,rawStatus);let type=col==="depositRequests"?"Deposit":col==="withdrawRequests"?"Withdrawal":col==="swapRequests"?"Swap":col==="investmentRequests"?"Investment":"NFT Purchase";let details=col==="depositRequests"?`${x.network||"—"} · ${x.depositAddress||x.address||"—"}`:col==="withdrawRequests"?`${x.network||"—"} · ${x.address||"—"}`:col==="swapRequests"?`${x.fromSym||""} → ${x.toSym||""}`:col==="investmentRequests"?`${x.investment?.days||"—"} days · ${x.investment?.dailyRate||0}% daily`:x.purchase?.name||"—";let amount=col==="swapRequests"?`${x.amount||0} ${x.fromSym||""}`:`${x.amount??x.price??0} USDT`;let status=rawStatus==="Rejected"?"Failed":rawStatus==="Paid"||rawStatus==="Approved"?"Successful":rawStatus;return {uid:x.uid||"—",datetime:dt.toLocaleString(),sortTime:dt.toISOString(),type,details,amount,txid:x.txid||x.payoutTxid||d.id,status};});
         appState.liveRequestTransactions=appState.liveRequestTransactions.filter(t=>t.collection!==col).concat(mapped.map(t=>({...t,collection:col})));renderTxTable();
-      },err=>console.warn(`${col} transaction history listener:`,err));memberRequestUnsubs.push(unsub);
+      },err=>{
+        console.error(`${col} transaction history listener:`,err);
+        const targetId = col === "depositRequests" ? "memberDepositHistoryBody" : col === "withdrawRequests" ? "memberWithdrawalHistoryBody" : "txTableBody";
+        const target = document.getElementById(targetId);
+        if (target) target.innerHTML = `<tr><td colspan="7" class="empty-msg">History load failed: ${escapeAdminText(err?.message || "Firestore permission denied")}</td></tr>`;
+        notify(`Transaction history error: ${err?.message || "Check Firestore Rules."}`);
+      });memberRequestUnsubs.push(unsub);
     });
     [["depositRequests","memberDepositHistoryBody","deposit"],["withdrawRequests","memberWithdrawalHistoryBody","withdrawal"]].forEach(([col,body,type])=>{
       const unsub=onSnapshot(query(collection(db,col),where("authUid","==",auth.currentUser.uid)),snap=>{
@@ -5592,6 +5667,7 @@
     const requestId = `DEP_${network}_${safeTx}`;
     try {
       const userSnap = await getDoc(doc(db,"users",auth.currentUser.uid));
+      if (!userSnap.exists()) throw new Error("Member profile not found in Firestore. Please contact Admin before submitting a deposit.");
       const u = userSnap.data() || {};
       await runTransaction(db, async (tr) => {
         const ref = doc(db,"depositRequests",requestId);
@@ -5608,19 +5684,22 @@
   };
   window.onWithdraw = async function(e) {
     e.preventDefault(); if (!requireMember()) return;
+    const submitBtn=e?.submitter || document.querySelector('#withdrawModal form button[type="submit"]');
     const network=document.getElementById("wNet").value;
     const amount=money2(document.getElementById("wAmt").value);
     const address=String(appState.boundWithdrawAddresses?.[network]||"").trim();
     const password=document.getElementById("wPassword").value;
     const code=document.getElementById("wTotp").value.trim();
+    if(submitBtn)submitBtn.disabled=true;
     try{
       const result=await window.submitMemberWithdrawalRequest({network,amount,address,password,code});
       document.getElementById("wPassword").value="";document.getElementById("wTotp").value="";
       closeModal("withdrawModal");
       notify(`Withdrawal request submitted successfully. ${amount.toFixed(2)} USDT deducted and held. Net payout: ${result.receiveAmount.toFixed(2)} USDT.`);
-      memberRequestRows("withdrawRequests","memberWithdrawalHistoryBody","withdrawal");
+      await memberRequestRows("withdrawRequests","memberWithdrawalHistoryBody","withdrawal");
       if(typeof renderWalletPanel==="function")renderWalletPanel();
-    }catch(err){notify(err?.message||"Withdrawal request failed.");}
+    }catch(err){console.error("Withdrawal request failed:",err);notify(err?.message||"Withdrawal request failed.");}
+    finally{if(submitBtn)submitBtn.disabled=false;}
   };
   window.syncWithdrawModalBoundAddress = function() {
     const net = document.getElementById("wNet")?.value || "BEP20";
@@ -6296,7 +6375,7 @@
   function drawGlobalChart() {
     const canvas = document.getElementById("globalLiveChartCanvas");
     if (!canvas) return;
-    const dpr = window.devicePixelRatio || 1;
+    const dpr = Math.max(1, Math.min(2, window.devicePixelRatio || 1));
     const rect = canvas.getBoundingClientRect();
     if (!rect.width || !rect.height) return;
     const cssWidth = Math.round(rect.width);
@@ -6307,14 +6386,25 @@
       canvas.width = pixelWidth;
       canvas.height = pixelHeight;
     }
-
-    const ctx = canvas.getContext("2d");
+    // Double-buffer the chart so desktop-mode viewport resizes never expose a
+    // half-cleared frame while the one-second live feed is being repainted.
+    const buffer = canvas.__nfxFrameBuffer || (canvas.__nfxFrameBuffer = document.createElement("canvas"));
+    if (buffer.width !== pixelWidth || buffer.height !== pixelHeight) {
+      buffer.width = pixelWidth;
+      buffer.height = pixelHeight;
+    }
+    const ctx = buffer.getContext("2d");
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     const w = cssWidth, h = cssHeight;
     ctx.clearRect(0, 0, w, h);
 
     const data = candleHistory[activeTokenId] || [];
-    if (!data.length) return;
+    if (!data.length) {
+      const output = canvas.getContext("2d");
+      output.setTransform(1, 0, 0, 1, 0, 0);
+      output.clearRect(0, 0, canvas.width, canvas.height);
+      return;
+    }
 
     const padL = 14, padR = 72, padT = 18, padB = 22;
     const plotW = w - padL - padR;
@@ -6389,6 +6479,10 @@
       });
       ctx.stroke();
     }
+    const output = canvas.getContext("2d");
+    output.setTransform(1, 0, 0, 1, 0, 0);
+    output.clearRect(0, 0, canvas.width, canvas.height);
+    output.drawImage(buffer, 0, 0);
   }
 
   window.drawNfxGlobalChart = drawGlobalChart;
@@ -6405,7 +6499,20 @@
   renderGlobalMarketTable();
   updateChartHeader();
   drawGlobalChart();
-  window.addEventListener("resize", drawGlobalChart);
+  let chartResizeFrame = 0;
+  const scheduleGlobalChartResize = () => {
+    if (chartResizeFrame) cancelAnimationFrame(chartResizeFrame);
+    chartResizeFrame = requestAnimationFrame(() => { chartResizeFrame = 0; drawGlobalChart(); });
+  };
+  window.addEventListener("resize", scheduleGlobalChartResize, { passive: true });
+  if (typeof ResizeObserver !== "undefined") {
+    const chartBox = document.querySelector(".nfx-chart-box");
+    if (chartBox) {
+      window.__nfxChartResizeObserver?.disconnect();
+      window.__nfxChartResizeObserver = new ResizeObserver(scheduleGlobalChartResize);
+      window.__nfxChartResizeObserver.observe(chartBox);
+    }
+  }
   window.__nfxGlobalMarketTimer = setInterval(tickLivePrices, 1000);
 })();
 </script>
