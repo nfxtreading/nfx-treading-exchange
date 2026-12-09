@@ -1900,6 +1900,30 @@
       </div>
     </div>
 
+    <div class="view-panel" style="margin-top:16px;" id="adminManualDepositPanel">
+      <div class="view-head"><div><div class="view-title">Admin Manual Member Deposit</div><div class="view-desc">Search a member by Member UID / UID / username, open the exact account, enter verified deposit details and credit the wallet.</div></div></div>
+      <div class="form-cols">
+        <div class="field"><label>Search Member UID / UID / Username / Email</label><input id="manualDepositMemberSearch" placeholder="Enter member UID, UID, username or email" /></div>
+        <div class="field" style="justify-content:end;"><label>&nbsp;</label><button class="btn btn-gold" type="button" onclick="adminFindManualDepositMember()">Search Member</button></div>
+      </div>
+      <div id="manualDepositSearchResults" class="view-desc" style="margin-top:8px;">Search a member to open their deposit form.</div>
+      <div id="manualDepositMemberCard" class="hidden" style="margin-top:12px;padding:14px;border:1px solid rgba(212,175,55,.35);border-radius:12px;">
+        <h4 style="margin:0 0 10px;color:#f3c969;">Selected Member Account</h4>
+        <div class="form-cols">
+          <div class="field"><label>Username</label><input id="manualDepositUsername" readonly /></div>
+          <div class="field"><label>UID</label><input id="manualDepositUid" readonly /></div>
+          <div class="field"><label>Member Auth UID</label><input id="manualDepositAuthUid" readonly /></div>
+          <div class="field"><label>Amount (USDT)</label><input id="manualDepositAmount" type="number" min="0.01" step="0.01" placeholder="Enter amount" /></div>
+          <div class="field"><label>Deposit Network</label><select id="manualDepositNetwork"><option value="BEP20">BEP20</option><option value="TRC20">TRC20</option><option value="ERC20">ERC20</option><option value="OTHER">Other / Admin Verified</option></select></div>
+          <div class="field"><label>Deposit Address (funds received at)</label><input id="manualDepositAddress" placeholder="Paste receiving wallet address" /></div>
+          <div class="field"><label>Transaction Hash / TXID</label><input id="manualDepositTxid" placeholder="Paste transaction hash" /></div>
+          <div class="field"><label>Date &amp; Time</label><input id="manualDepositDateTime" type="datetime-local" /></div>
+        </div>
+        <div style="display:flex;justify-content:flex-end;margin-top:12px;"><button class="btn btn-gold" type="button" id="manualDepositSubmit" onclick="adminSubmitManualDeposit()">Master Admin Submit &amp; Credit Wallet</button></div>
+        <div class="view-desc" style="margin-top:8px;">Only submit after verifying the incoming transfer. The balance and deposit history are updated together.</div>
+      </div>
+    </div>
+
     <div class="view-panel" style="margin-top:16px;">
       <div class="view-head"><div><div class="view-title">Deposit Requests</div><div class="view-desc">Search by username, UID or email; verify TXID on the relevant blockchain before approval.</div></div></div>
       <div class="form-cols"><div class="field"><label>Search Member</label><input id="adminDepositSearch" placeholder="Username / UID / Email" /></div><div class="field" style="justify-content:end;"><label>&nbsp;</label><button class="btn btn-gold" onclick="adminSearchDepositRequests()">Search / Show All</button></div></div>
@@ -2250,7 +2274,7 @@
       <div class="field"><label>Transaction Hash / TXID</label><input type="text" id="dTxid" required /></div>
       <button type="submit" class="btn btn-emerald" style="width:100%;">Submit Deposit Request</button>
     </form>
-    <div class="table-box" style="margin-top:14px;"><table><thead><tr><th>Date &amp; Time</th><th>Amount</th><th>Network</th><th>TXID</th><th>Status</th></tr></thead><tbody id="memberDepositHistoryBody"><tr><td colspan="5" class="empty-msg">Loading deposit history…</td></tr></tbody></table></div>
+    <div class="table-box" style="margin-top:14px;"><table><thead><tr><th>Date &amp; Time</th><th>Amount</th><th>Network</th><th>Deposit Address</th><th>TXID</th><th>Status</th></tr></thead><tbody id="memberDepositHistoryBody"><tr><td colspan="6" class="empty-msg">Loading deposit history…</td></tr></tbody></table></div>
   </div>
 </div>
 
@@ -3900,6 +3924,8 @@
     collection,
     addDoc,
     getDocs,
+    query,
+    where,
     runTransaction,
     onSnapshot,
     deleteDoc,
@@ -4290,7 +4316,7 @@
     if(!nfxAdminAllowed()) return notify("Master Admin login required.");
     const target=Number(document.getElementById("nfxTargetPrice")?.value),hours=Number(document.getElementById("nfxMoveDurationHours")?.value),fluct=Number(document.getElementById("nfxMoveFluctuation")?.value);
     if(!(target>0)||!(hours>0)||!Number.isFinite(fluct)||fluct<0||fluct>20) return notify("Enter valid target price, duration and fluctuation (0–20%).");
-    try{await setDoc(doc(db,"platformSettings","nfxSettings"),{nfxAutoPrice:{targetPrice:target,durationHours:hours,fluctuationPct:fluct,status:"Stopped",running:false},updatedAt:serverTimestamp()},{merge:true});notify("NFX movement settings saved.");}
+    try{await setDoc(doc(db,"platformSettings","nfxSettings"),{nfxAutoPrice:{targetPrice:target,durationHours:hours,fluctuationPct:fluct,status:"Stopped",running:false},updatedAt:serverTimestamp()},{merge:true});nfxMovementConfig={targetPrice:target,durationHours:hours,fluctuationPct:fluct,status:"Stopped",running:false};const st=document.getElementById("nfxMoveStatus");if(st)st.value="Stopped";notify("NFX movement settings saved to Firebase and synced.");}
     catch(e){notify(e.message||"Could not save NFX movement settings.");}
   };
   async function nfxMovementTick(){
@@ -4621,17 +4647,16 @@
           if (codeSnap.exists()) {
             const codeData = codeSnap.data() || {};
             const parentId = String(codeData.authUid || "").trim();
-            if (parentId) {
-              const parentSnap = await getDoc(doc(db, "users", parentId));
-              if (parentSnap.exists()) referrer = {authUid:parentId, ...parentSnap.data()};
-            }
+            if (parentId) referrer = {authUid:parentId, uid:codeData.uid || "", referralCode:codeData.referralCode || wanted};
           }
         } catch(indexLookupError) { console.warn("Referral index lookup unavailable; trying legacy lookup", indexLookupError); }
         if (!referrer) {
-          allUsersCache = await getDocs(collection(db, "users"));
-          referrer = allUsersCache.docs.map(d => ({authUid:d.id, ...d.data()})).find(x =>
+          // Safe fallback: search the public referral directory, not private users documents.
+          allUsersCache = await getDocs(collection(db, "referralCodes"));
+          const found = allUsersCache.docs.map(d => ({...d.data()})).find(x =>
             String(x.referralCode || "").toUpperCase() === wanted || String(x.uid || "").toUpperCase() === wanted
-          ) || null;
+          );
+          if (found?.authUid) referrer = {authUid:String(found.authUid),uid:found.uid||"",referralCode:found.referralCode||wanted};
         }
         if (!referrer) {
           await deleteUser(cred.user).catch(() => {});
@@ -4650,45 +4675,18 @@
         joiningBonus: 0, status: "active", createdAt: serverTimestamp()
       };
       try {
-        // Backfill existing direct referral count from legacy records where possible before adding this new member.
-        let existingDirectCount = 0;
-        if (referrer) {
-          try {
-            if (!allUsersCache) allUsersCache = await getDocs(collection(db, "users"));
-            const parentCodes = [referrer.authUid, referrer.uid, referrer.referralCode].map(teamNorm).filter(Boolean);
-            existingDirectCount = allUsersCache.docs.filter(d => {
-              const u=d.data()||{};
-              return [u.referrerAuthUid,u.invitedBy,u.referrerCode,u.sponsorCode,u.parentReferralCode,u.parentUid,u.referrerUid].map(teamNorm).some(k=>parentCodes.includes(k));
-            }).length;
-          } catch(countReadError) {
-            existingDirectCount = Number(referrer.directReferralCount || 0);
-            console.warn("Could not backfill legacy referral count; preserving stored count", countReadError);
-          }
-        }
+        // Registration writes only the new member's own account and username mapping.
+        // Downline counts are calculated from the public referral directory, avoiding cross-member wallet/profile access.
         await runTransaction(db, async tx => {
-          let parentRef = null, parentData = null;
-          if (referrer) {
-            parentRef = doc(db, "users", referrer.authUid);
-            const parentSnap = await tx.get(parentRef);
-            if (!parentSnap.exists()) throw new Error("Referrer account no longer exists.");
-            parentData = parentSnap.data();
-          }
           tx.set(doc(db, "users", authUid), userDocData);
           tx.set(doc(db, "usernames", unameLower), { authUid, uid: memberUid, email: em, createdAt: serverTimestamp() });
-          if (parentRef) {
-            const oldTotal = Number(parentData.teamMembers ?? parentData.directTeam ?? 0);
-            const actualBefore = Math.max(existingDirectCount, Number(parentData.directReferralCount || 0));
-            const manualBase = Number.isFinite(Number(parentData.teamMembersManual)) ? Math.max(0,Number(parentData.teamMembersManual)) : Math.max(0,oldTotal-actualBefore);
-            const actualAfter = actualBefore + 1;
-            tx.update(parentRef, { directReferralCount: actualAfter, teamMembersManual: manualBase, teamMembers: manualBase + actualAfter, updatedAt: serverTimestamp() });
-          }
         });
       } catch (firestoreError) {
         await deleteUser(cred.user).catch(() => {});
         throw firestoreError;
       }
       // Optional public lookup index; failure must never block a successful member registration.
-      setDoc(doc(db,"referralCodes",referralCode),{authUid,uid:memberUid,referralCode,createdAt:serverTimestamp()},{merge:true})
+      setDoc(doc(db,"referralCodes",referralCode),{authUid,uid:memberUid,referralCode,parentAuthUid:referrer ? referrer.authUid : null,parentReferralCode:referrer ? (referrer.referralCode || null) : null,createdAt:serverTimestamp()},{merge:true})
         .catch(err=>console.warn("Referral lookup index not saved; legacy lookup will be used:",err));
       applyUserDocToUI(userDocData);
       startUserRealtimeListener(authUid);
@@ -4772,45 +4770,60 @@
     if (!auth.currentUser) { tbody.innerHTML = `<tr><td colspan="2" class="empty-msg">Please log in to view your team.</td></tr>`; return; }
     tbody.innerHTML = `<tr><td colspan="2" class="empty-msg">Loading team members…</td></tr>`;
     try {
-      const snap = await getDocs(collection(db, "users"));
-      const users = []; snap.forEach(d => users.push({docId:d.id, ...d.data()}));
-      const me = users.find(u => u.docId === auth.currentUser.uid) || {};
-      const myCodes = [me.referralCode, me.uid, me.authUid, me.docId, auth.currentUser.uid].map(teamNorm).filter(Boolean);
-      const parentKeysOf = u => [u.referrerAuthUid,u.invitedBy,u.referrerCode,u.sponsorCode,u.parentReferralCode,u.parentUid,u.referrerUid]
-        .map(teamNorm).filter(Boolean);
+      // referralCodes contains only public referral identifiers and sponsor links, never balances or private profile data.
+      const snap = await getDocs(collection(db, "referralCodes"));
+      const members = snap.docs.map(d => ({docId:d.id, ...d.data()}));
+      const me = members.find(u => u.authUid === auth.currentUser.uid) || {};
       const childrenByParent = new Map();
-      users.forEach(u => {
-        [u.referralCode,u.uid,u.authUid,u.docId].map(teamNorm).filter(Boolean).forEach(parentCode=>{
-          if(!childrenByParent.has(parentCode)) childrenByParent.set(parentCode,[]);
-          childrenByParent.get(parentCode).push(u);
-        });
+      members.forEach(u => {
+        const parent = teamNorm(u.parentAuthUid);
+        if (!parent) return;
+        if (!childrenByParent.has(parent)) childrenByParent.set(parent, []);
+        childrenByParent.get(parent).push(u);
       });
-      let frontier = users.filter(u => parentKeysOf(u).some(k=>myCodes.includes(k)));
-      const visited = new Set([auth.currentUser.uid]); const rows=[]; const counts=Array(10).fill(0);
-      for(let level=1; level<=10 && frontier.length; level++){
+      let frontier = childrenByParent.get(teamNorm(auth.currentUser.uid)) || [];
+      const visited = new Set([teamNorm(auth.currentUser.uid)]), rows=[], counts=Array(10).fill(0);
+      for (let level=1; level<=10 && frontier.length; level++) {
         const next=[];
-        frontier.forEach(u=>{
-          const id=u.docId||u.authUid||u.uid; if(visited.has(id)) return; visited.add(id); counts[level-1]++;
-          rows.push({level, uid:u.uid||"—", search:String(u.uid||"").toLowerCase()});
-          [u.referralCode,u.uid,u.authUid,u.docId].map(teamNorm).filter(Boolean).forEach(code=>(childrenByParent.get(code)||[]).forEach(child=>next.push(child)));
+        frontier.forEach(u => {
+          const id=teamNorm(u.authUid || u.docId);
+          if (!id || visited.has(id)) return;
+          visited.add(id); counts[level-1]++;
+          rows.push({level, uid:u.uid || "—", search:String(u.uid || "").toLowerCase()});
+          (childrenByParent.get(id) || []).forEach(child => next.push(child));
         });
         frontier=next;
       }
       cachedMemberTeamRows=rows;
       const total=document.getElementById("teamTotalDownline"); if(total) total.textContent=String(rows.length);
       const direct=document.getElementById("directTeamCount"); if(direct) direct.textContent=String(counts[0]);
-      // Preserve Admin-added count as a separate adjustment while counting real referrals automatically.
-      const storedTotal=Number(me.teamMembers ?? me.directTeam ?? 0);
-      const manualAdjustment=Number.isFinite(Number(me.teamMembersManual)) ? Math.max(0,Number(me.teamMembersManual)) : Math.max(0,storedTotal-counts[0]);
-      appState.user.directTeam = counts[0] + manualAdjustment;
-      const memberCountEl=document.getElementById("teamTotalMembersWithAdmin");
-      if(memberCountEl) memberCountEl.textContent=String(appState.user.directTeam);
+      const storedTotal=Number(appState.user?.teamMembers ?? appState.user?.directTeam ?? 0);
+      const manualAdjustment=Number.isFinite(Number(appState.user?.teamMembersManual)) ? Math.max(0,Number(appState.user.teamMembersManual)) : Math.max(0,storedTotal-counts[0]);
+      appState.user.directTeam=counts[0]+manualAdjustment;
+      const memberCountEl=document.getElementById("teamTotalMembersWithAdmin"); if(memberCountEl) memberCountEl.textContent=String(appState.user.directTeam);
       const countBox=document.getElementById("teamLevelCounts"); if(countBox) countBox.innerHTML=counts.map((n,i)=>`<div class="stat-box"><div class="stat-lbl">D${i+1} Members</div><div class="stat-num">${n}</div></div>`).join("");
       window.filterMemberTeam();
     } catch(err) {
-      tbody.innerHTML=`<tr><td colspan="2" class="empty-msg">Could not load team. Firestore Rules must allow this member to read the required team UID/referral fields.</td></tr>`;
+      console.error("Member referral directory read failed:", err);
+      tbody.innerHTML=`<tr><td colspan="2" class="empty-msg">Could not load team. Please refresh or contact Master Admin to sync the referral directory.</td></tr>`;
       notify(err.message||"Failed to load team members.");
     }
+  };
+
+  window.syncReferralDirectoryForAdmin = async function() {
+    if (!window.__isVerifiedAdmin) return;
+    try {
+      const usersSnap = await getDocs(collection(db, "users"));
+      const rows = usersSnap.docs.map(d => ({authUid:d.id, ...(d.data() || {})})).filter(u => u.referralCode);
+      for (let i=0; i<rows.length; i+=350) {
+        await Promise.all(rows.slice(i,i+350).map(u => setDoc(doc(db,"referralCodes",String(u.referralCode)), {
+          authUid:u.authUid, uid:String(u.uid || ""), referralCode:String(u.referralCode),
+          parentAuthUid:u.referrerAuthUid || null, parentReferralCode:u.invitedBy || null,
+          updatedAt:serverTimestamp()
+        }, {merge:true})));
+      }
+      console.info(`Referral directory synced: ${rows.length} member(s).`);
+    } catch (err) { console.error("Referral directory admin sync failed:", err); }
   };
 
   window.filterMemberTeam = function() {
@@ -5303,13 +5316,13 @@
     const body = document.getElementById(targetBody);
     if (!body || !auth.currentUser) return;
     try {
-      const snap = await getDocs(collection(db, collectionName));
-      const rows = snap.docs.map(d => ({id:d.id,...d.data()})).filter(x => x.authUid === auth.currentUser.uid).sort((a,b) => (b.createdAt?.seconds||0)-(a.createdAt?.seconds||0));
-      if (!rows.length) { body.innerHTML = `<tr><td colspan="${type==='deposit'?5:6}" class="empty-msg">No ${type} requests yet.</td></tr>`; return; }
+      const snap = await getDocs(query(collection(db, collectionName), where("authUid", "==", auth.currentUser.uid)));
+      const rows = snap.docs.map(d => ({id:d.id,...d.data()})).sort((a,b) => { const ta=a.createdAt?.toDate?a.createdAt.toDate().getTime():new Date(a.createdAt||0).getTime(); const tb=b.createdAt?.toDate?b.createdAt.toDate().getTime():new Date(b.createdAt||0).getTime(); return tb-ta; });
+      if (!rows.length) { body.innerHTML = `<tr><td colspan="${type==='deposit'?6:6}" class="empty-msg">No ${type} requests yet.</td></tr>`; return; }
       body.innerHTML = rows.map(x => type === "deposit"
-        ? `<tr><td>${requestDate(x.createdAt)}</td><td>${money2(x.amount).toFixed(2)} USDT</td><td>${x.network||"—"}</td><td style="max-width:170px;word-break:break-all;">${x.txid||"—"}</td><td>${x.status||"Pending"}</td></tr>`
+        ? `<tr><td>${requestDate(x.createdAt)}</td><td>${money2(x.amount).toFixed(2)} USDT</td><td>${x.network||"—"}</td><td style="max-width:180px;word-break:break-all;">${x.depositAddress||x.address||"—"}</td><td style="max-width:170px;word-break:break-all;">${x.txid||"—"}</td><td>${x.status||"Pending"}${x.source==="admin_manual"?"<br><small>Admin credited</small>":""}</td></tr>`
         : `<tr><td>${requestDate(x.createdAt)}</td><td>${money2(x.amount).toFixed(2)} USDT</td><td>${money2(x.fee).toFixed(2)} USDT</td><td>${x.network||"—"}</td><td>${x.status||"Pending"}${x.status==="Paid"?`<br><small>Paid: ${money2(x.paidAmount??x.receiveAmount).toFixed(2)} USDT</small>`:""}</td><td style="word-break:break-all;">${x.payoutTxid||"—"}</td></tr>`).join("");
-    } catch (err) { body.innerHTML = `<tr><td colspan="${type==='deposit'?5:6}" class="empty-msg">Unable to load history. Check Firestore rules.</td></tr>`; }
+    } catch (err) { body.innerHTML = `<tr><td colspan="${type==='deposit'?6:6}" class="empty-msg">Unable to load history. Check Firestore rules.</td></tr>`; }
   }
   let memberRequestUnsubs = [];
   window.refreshMemberWalletHistories = async function(){
@@ -5324,12 +5337,12 @@
     memberRequestUnsubs=[];
     if(!auth.currentUser)return;
     [["depositRequests","memberDepositHistoryBody","deposit"],["withdrawRequests","memberWithdrawalHistoryBody","withdrawal"]].forEach(([col,body,type])=>{
-      const unsub=onSnapshot(collection(db,col),snap=>{
-        const rows=snap.docs.map(d=>({id:d.id,...d.data()})).filter(x=>x.authUid===auth.currentUser?.uid).sort((a,b)=>(b.createdAt?.seconds||0)-(a.createdAt?.seconds||0));
+      const unsub=onSnapshot(query(collection(db,col),where("authUid","==",auth.currentUser.uid)),snap=>{
+        const rows=snap.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>{const ta=a.createdAt?.toDate?a.createdAt.toDate().getTime():new Date(a.createdAt||0).getTime();const tb=b.createdAt?.toDate?b.createdAt.toDate().getTime():new Date(b.createdAt||0).getTime();return tb-ta;});
         const target=document.getElementById(body); if(!target)return;
-        if(!rows.length){target.innerHTML=`<tr><td colspan="${type==="deposit"?5:6}" class="empty-msg">No ${type} requests yet.</td></tr>`;return;}
+        if(!rows.length){target.innerHTML=`<tr><td colspan="${type==="deposit"?6:6}" class="empty-msg">No ${type} requests yet.</td></tr>`;return;}
         target.innerHTML=rows.map(x=>type==="deposit"
-          ? `<tr><td>${requestDate(x.createdAt)}</td><td>${money2(x.amount).toFixed(2)} USDT</td><td>${x.network||"—"}</td><td style="word-break:break-all;">${x.txid||"—"}</td><td>${x.status||"Pending"}</td></tr>`
+          ? `<tr><td>${requestDate(x.createdAt)}</td><td>${money2(x.amount).toFixed(2)} USDT</td><td>${x.network||"—"}</td><td style="max-width:180px;word-break:break-all;">${x.depositAddress||x.address||"—"}</td><td style="word-break:break-all;">${x.txid||"—"}</td><td>${x.status||"Pending"}${x.source==="admin_manual"?"<br><small>Admin credited</small>":""}</td></tr>`
           : `<tr><td>${requestDate(x.createdAt)}</td><td>${money2(x.amount).toFixed(2)} USDT</td><td>${money2(x.fee).toFixed(2)} USDT</td><td>${x.network||"—"}</td><td>${x.status||"Pending"}${x.status==="Paid"?`<br><small>Paid: ${money2(x.paidAmount??x.receiveAmount).toFixed(2)} USDT</small>`:""}</td><td style="word-break:break-all;">${x.payoutTxid||"—"}</td></tr>`).join("");
       },err=>console.warn(`${type} history listener:`,err));
       memberRequestUnsubs.push(unsub);
@@ -5338,6 +5351,7 @@
 
   window.onDeposit = async function(e) {
     e.preventDefault(); if (!requireMember()) return;
+    const submitBtn=e?.submitter || document.querySelector('#depositModal form button[type="submit"]');
     const network = document.getElementById("dNet").value;
     const amount = money2(document.getElementById("dAmt").value);
     const txid = document.getElementById("dTxid").value.trim();
@@ -5345,6 +5359,7 @@
     if (amount < minDeposit) return notify(`Minimum deposit is ${minDeposit} USDT.`);
     if (!appState.addresses[network]) return notify("Admin has not configured a wallet address for this network.");
     if (txid.length < 12) return notify("Please enter a valid transaction hash / TXID.");
+    if(submitBtn) submitBtn.disabled=true;
     const safeTx = txid.toLowerCase().replace(/[^a-z0-9]/g, "");
     const requestId = `DEP_${network}_${safeTx}`;
     try {
@@ -5355,12 +5370,13 @@
         const txRef = doc(db,"depositTxids",safeTx);
         const old = await tr.get(ref); const txOld = await tr.get(txRef);
         if (old.exists() || txOld.exists()) throw new Error("This TXID has already been submitted on a network. Duplicate deposit credit is blocked.");
-        tr.set(ref,{authUid:auth.currentUser.uid,username:u.username||appState.user.username,uid:u.uid||appState.user.uid,email:u.email||auth.currentUser.email||"",amount,network,txid,status:"Pending",createdAt:serverTimestamp(),updatedAt:serverTimestamp()});
+        tr.set(ref,{authUid:auth.currentUser.uid,username:u.username||appState.user.username,uid:u.uid||appState.user.uid,email:u.email||auth.currentUser.email||"",amount,network,txid,depositAddress:appState.addresses[network]||"",status:"Pending",source:"member_request",createdAt:serverTimestamp(),updatedAt:serverTimestamp()});
         tr.set(txRef,{requestId,network,authUid:auth.currentUser.uid,createdAt:serverTimestamp()});
       });
       document.getElementById("dTxid").value=""; closeModal("depositModal"); notify("Deposit request submitted. Funds will be credited only after Admin verification.");
       memberRequestRows("depositRequests","memberDepositHistoryBody","deposit");
-    } catch(err) { notify(err.message || "Deposit request failed."); }
+    } catch(err) { console.error("Deposit request failed:",err); notify(err?.message || "Deposit request failed. Please check network and Firestore permissions."); }
+    finally { if(submitBtn) submitBtn.disabled=false; }
   };
   window.onWithdraw = async function(e) {
     e.preventDefault(); if (!requireMember()) return;
@@ -5397,7 +5413,7 @@
       if (q) rows = rows.filter(x=>[x.username,x.uid,x.email,x.authUid].some(v=>String(v||"").toLowerCase().includes(q)));
       if (!rows.length) { body.innerHTML=`<tr><td colspan="${kind==='deposit'?8:12}" class="empty-msg">No matching ${kind} requests.</td></tr>`; return; }
       body.innerHTML = rows.map(x => kind === "deposit"
-        ? `<tr><td>${x.username||"—"}<br><small>${x.email||""}</small></td><td>${x.uid||"—"}</td><td>${money2(x.amount).toFixed(2)} USDT</td><td>${x.network||"—"}</td><td style="max-width:190px;word-break:break-all;">${x.txid||"—"}</td><td>${requestDate(x.createdAt)}</td><td>${x.status||"Pending"}</td><td>${x.status==="Pending"?`<button class="btn btn-emerald" onclick="adminApproveDeposit('${x.id}')">Approve</button> <button class="btn btn-crimson" onclick="adminRejectDeposit('${x.id}')">Reject</button>`:"—"}</td></tr>`
+        ? `<tr><td>${x.username||"—"}<br><small>${x.email||""}</small></td><td>${x.uid||"—"}</td><td>${money2(x.amount).toFixed(2)} USDT</td><td>${x.network||"—"}</td><td style="max-width:190px;word-break:break-all;">${x.txid||"—"}<br><small>Address: ${x.depositAddress||x.address||"—"}</small>${x.source==="admin_manual"?"<br><small>Admin manual credit</small>":""}</td><td>${requestDate(x.createdAt)}</td><td>${x.status||"Pending"}</td><td>${x.status==="Pending"?`<button class="btn btn-emerald" onclick="adminApproveDeposit('${x.id}')">Approve</button> <button class="btn btn-crimson" onclick="adminRejectDeposit('${x.id}')">Reject</button>`:"—"}</td></tr>`
         : `<tr><td>${x.username||"—"}<br><small>${x.email||""}</small></td><td>${x.uid||"—"}</td><td style="word-break:break-all;">${x.id}</td><td>${money2(x.amount).toFixed(2)}</td><td>${money2(x.fee).toFixed(2)}</td><td>${money2(x.receiveAmount).toFixed(2)}</td><td style="max-width:190px;word-break:break-all;">${x.address||"—"}<br><button class="btn btn-ghost" onclick="copyMemberWithdrawAddress('${x.id}')">Copy Address</button></td><td>${x.network||"—"}</td><td>${requestDate(x.createdAt)}</td><td>${x.status||"Pending"}</td><td><input id="paidAmt_${x.id}" type="number" min="0.01" max="${money2(x.amount).toFixed(2)}" step="0.01" placeholder="Actual paid USDT" style="width:120px;" value="${money2(x.paidAmount??x.receiveAmount).toFixed(2)}" ${x.status==="Pending"?"":"disabled"} /><input id="paidTx_${x.id}" placeholder="Paste real transfer TXID" style="min-width:150px;margin-top:5px;" value="${x.payoutTxid||""}" ${x.status==="Pending"?"":"disabled"} /><button class="btn btn-ghost" type="button" style="margin-top:5px;" onclick="adminPasteWithdrawalTxid('${x.id}')">Auto / Paste</button></td><td>${x.status==="Pending"?`<button class="btn btn-emerald" onclick="adminMarkWithdrawalPaid('${x.id}')">Approve / Mark Paid</button> <button class="btn btn-crimson" onclick="adminRejectWithdrawal('${x.id}')">Reject</button>`:x.status==="Paid"?"Paid":"Rejected"}</td></tr>`).join("");
     } catch(err) { body.innerHTML=`<tr><td colspan="${kind==='deposit'?8:12}" class="empty-msg">Could not load requests: ${err.message}</td></tr>`; }
   }
@@ -5438,7 +5454,7 @@
         if (pending) notify(`Admin: ${pending} pending withdrawal request(s) loaded.`);
       }
       adminRequestListenersPrimed[kind] = true;
-    }, err => console.error(`${kind} request listener error:`, err));
+    }, err => { console.error(`${kind} request listener error:`, err); notify(`Admin ${kind} request feed error: ${err?.message || "Firestore permission denied"}`); });
     adminRequestUnsubs = [watch("deposit", "depositRequests"), watch("withdrawal", "withdrawRequests")];
     adminRequestUnsubs.push(
       onSnapshot(collection(db,"swapRequests"),()=>loadAdminTradeRequests(),err=>console.error("swap request listener error:",err)),
@@ -5496,6 +5512,70 @@
   };
 
   window.copyMemberWithdrawAddress = async(id)=>{ const snap=await getDoc(doc(db,"withdrawRequests",id)); if(!snap.exists()) return notify("Request not found."); try{await navigator.clipboard.writeText(snap.data().address||"");notify("Member wallet address copied.");}catch(e){notify("Copy failed; select the address manually.");} };
+  let selectedManualDepositMember = null;
+  window.adminFindManualDepositMember = async function(){
+    if(!window.__isVerifiedAdmin) return notify("Master Admin login required.");
+    const q=String(document.getElementById("manualDepositMemberSearch")?.value||"").trim().toLowerCase();
+    const out=document.getElementById("manualDepositSearchResults");
+    if(!q){if(out)out.textContent="Enter a Member UID, UID, username or email.";return;}
+    try{
+      const snap=await getDocs(collection(db,"users"));
+      const matches=snap.docs.map(d=>({authUid:d.id,...d.data()})).filter(u=>[u.uid,u.memberUid,u.username,u.email,u.authUid].some(v=>String(v||"").toLowerCase()===q || String(v||"").toLowerCase().includes(q))).slice(0,20);
+      if(!matches.length){selectedManualDepositMember=null;document.getElementById("manualDepositMemberCard")?.classList.add("hidden");if(out)out.textContent="No matching member found.";return;}
+      if(out)out.innerHTML=matches.map((u,i)=>`<div style="display:flex;justify-content:space-between;gap:10px;align-items:center;padding:8px;border-bottom:1px solid rgba(255,255,255,.08);"><span><b>${String(u.username||"Member")}</b> · UID: ${String(u.uid||u.memberUid||"—")}<br><small>Auth UID: ${u.authUid}</small></span><button class="btn btn-ghost" type="button" onclick="adminSelectManualDepositMember(${i})">Open Member ID</button></div>`).join("");
+      window.__manualDepositMatches=matches;
+    }catch(e){console.error(e);if(out)out.textContent="Could not search members. Check Admin permissions.";notify(e.message||"Member search failed.");}
+  };
+  window.adminSelectManualDepositMember=function(index){
+    if(!window.__isVerifiedAdmin)return notify("Master Admin login required.");
+    const u=window.__manualDepositMatches?.[index];if(!u)return;
+    selectedManualDepositMember=u;
+    document.getElementById("manualDepositUsername").value=u.username||"—";
+    document.getElementById("manualDepositUid").value=u.uid||u.memberUid||"—";
+    document.getElementById("manualDepositAuthUid").value=u.authUid;
+    document.getElementById("manualDepositAmount").value="";
+    document.getElementById("manualDepositAddress").value="";
+    document.getElementById("manualDepositTxid").value="";
+    const dt=document.getElementById("manualDepositDateTime");if(dt){const now=new Date();dt.value=new Date(now.getTime()-now.getTimezoneOffset()*60000).toISOString().slice(0,16);}
+    document.getElementById("manualDepositMemberCard").classList.remove("hidden");
+    notify("Member account opened. Verify deposit details before submitting.");
+  };
+  window.adminSubmitManualDeposit=async function(){
+    if(!window.__isVerifiedAdmin||!auth.currentUser)return notify("Master Admin login required.");
+    const u=selectedManualDepositMember;if(!u)return notify("Search and open a member account first.");
+    const amount=money2(document.getElementById("manualDepositAmount")?.value);
+    const network=document.getElementById("manualDepositNetwork")?.value||"OTHER";
+    const depositAddress=String(document.getElementById("manualDepositAddress")?.value||"").trim();
+    const txid=String(document.getElementById("manualDepositTxid")?.value||"").trim();
+    const dateValue=document.getElementById("manualDepositDateTime")?.value||"";
+    if(!(amount>0))return notify("Enter a valid deposit amount.");
+    if(!depositAddress)return notify("Enter the deposit address where funds were received.");
+    if(txid.length<12)return notify("Enter the verified transaction hash / TXID.");
+    if(!dateValue||Number.isNaN(new Date(dateValue).getTime()))return notify("Select a valid deposit date and time.");
+    const safeTx=txid.toLowerCase().replace(/[^a-z0-9]/g,"");if(safeTx.length<12)return notify("Transaction hash is invalid.");
+    const btn=document.getElementById("manualDepositSubmit");if(btn)btn.disabled=true;
+    try{
+      const requestRef=doc(collection(db,"depositRequests"));
+      const txRef=doc(db,"depositTxids",safeTx);
+      const userRef=doc(db,"users",u.authUid);
+      await runTransaction(db,async tr=>{
+        const [txSnap,userSnap]=await Promise.all([tr.get(txRef),tr.get(userRef)]);
+        if(txSnap.exists())throw new Error("This transaction hash has already been recorded.");
+        if(!userSnap.exists())throw new Error("Member account no longer exists.");
+        const user=userSnap.data();const oldBalance=Number(user.walletBalance??user.usdt??0);
+        if(!Number.isFinite(oldBalance)||oldBalance<0)throw new Error("Member wallet balance is invalid.");
+        const newBalance=money2(oldBalance+amount);
+        tr.update(userRef,{walletBalance:newBalance,usdt:newBalance,updatedAt:serverTimestamp(),lastAdminDepositRequestId:requestRef.id});
+        tr.set(requestRef,{authUid:u.authUid,username:u.username||"",uid:u.uid||u.memberUid||"",email:u.email||"",amount,network,depositAddress,txid,status:"Approved",source:"admin_manual",adminAuthUid:auth.currentUser.uid,createdAt:new Date(dateValue),updatedAt:serverTimestamp(),reviewedAt:serverTimestamp(),reviewedBy:auth.currentUser.uid,creditedAt:serverTimestamp(),creditedAmount:amount});
+        tr.set(txRef,{requestId:requestRef.id,network,authUid:u.authUid,adminAuthUid:auth.currentUser.uid,source:"admin_manual",createdAt:serverTimestamp()});
+      });
+      notify(`Manual deposit successful. ${amount.toFixed(2)} USDT added to ${u.username||u.uid||"member"} wallet.`);
+      await loadAdminRequests("deposit",document.getElementById("adminDepositSearch")?.value||"");
+      if(document.getElementById("manualDepositMemberSearch"))document.getElementById("manualDepositMemberSearch").value=u.uid||u.username||u.authUid;
+    }catch(e){console.error("Admin manual deposit failed:",e);notify(e.message||"Manual deposit failed; no credit was confirmed.");}
+    finally{if(btn)btn.disabled=false;}
+  };
+
   window.adminApproveDeposit = async(id)=>{
     if(!window.__isVerifiedAdmin) return notify("Master Admin login required.");
     try { await runTransaction(db,async tr=>{ const rr=doc(db,"depositRequests",id), rs=await tr.get(rr); if(!rs.exists()) throw new Error("Request not found."); const r=rs.data(); if(r.status!=="Pending") throw new Error("This request has already been processed."); const ur=doc(db,"users",r.authUid), us=await tr.get(ur); if(!us.exists()) throw new Error("Member account not found."); const u=us.data(); const credited=money2(Number(u.walletBalance??u.usdt??0)+Number(r.amount));tr.update(ur,{walletBalance:credited,usdt:credited,updatedAt:serverTimestamp()}); tr.update(rr,{status:"Approved",reviewedAt:serverTimestamp(),reviewedBy:auth.currentUser.uid,updatedAt:serverTimestamp()}); }); notify("Deposit approved and member balance credited."); await loadAdminRequests("deposit",document.getElementById("adminDepositSearch")?.value||""); }
@@ -5630,6 +5710,7 @@
       const isAdmin = await checkIsAdminUser(user);
       startAdminMemberCountListener(isAdmin);
       applyAdminAccessUI(isAdmin, isAdmin ? `Admin (${user.email})` : `Member (${user.email})`);
+      if (isAdmin) window.syncReferralDirectoryForAdmin?.();
     } else {
       resetGuestAccountState();
       memberRequestUnsubs.forEach(fn=>{try{fn();}catch(e){}});
