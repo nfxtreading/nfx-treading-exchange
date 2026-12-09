@@ -2789,18 +2789,14 @@
   function paintCandles(canvasId, customSeries) {
     const canvas = document.getElementById(canvasId);
     if (!canvas) return;
+    const ctx = canvas.getContext("2d");
     const cssRect = canvas.getBoundingClientRect();
-    const dpr = Math.max(1, Math.min(2, window.devicePixelRatio || 1));
+    const dpr = Math.max(1, Math.min(3, window.devicePixelRatio || 1));
     const wCss = Math.max(1, cssRect.width || canvas.width);
     const hCss = Math.max(1, cssRect.height || canvas.height);
     const targetW = Math.round(wCss * dpr), targetH = Math.round(hCss * dpr);
     if (canvas.width !== targetW || canvas.height !== targetH) { canvas.width = targetW; canvas.height = targetH; }
-    // Render off-screen first; copy the finished frame in one operation to avoid
-    // visible clear/redraw flicker on Android browsers using Desktop site mode.
-    const buffer = canvas.__nfxFrameBuffer || (canvas.__nfxFrameBuffer = document.createElement("canvas"));
-    if (buffer.width !== targetW || buffer.height !== targetH) { buffer.width = targetW; buffer.height = targetH; }
-    const ctx = buffer.getContext("2d");
-    const w = buffer.width, h = buffer.height;
+    const w = canvas.width, h = canvas.height;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, wCss, hCss);
     ctx.fillStyle = "#060509";
@@ -2889,10 +2885,6 @@
       ctx.font = "bold 8px Inter, sans-serif";
       ctx.fillText(latest.close >= 100 ? latest.close.toFixed(0) : latest.close.toFixed(2), padX + chartW + 4, pillY + 9);
     }
-    const output = canvas.getContext("2d");
-    output.setTransform(1, 0, 0, 1, 0, 0);
-    output.clearRect(0, 0, canvas.width, canvas.height);
-    output.drawImage(buffer, 0, 0);
   }
 
   function renderMarketsTable() {
@@ -6375,7 +6367,7 @@
   function drawGlobalChart() {
     const canvas = document.getElementById("globalLiveChartCanvas");
     if (!canvas) return;
-    const dpr = Math.max(1, Math.min(2, window.devicePixelRatio || 1));
+    const dpr = window.devicePixelRatio || 1;
     const rect = canvas.getBoundingClientRect();
     if (!rect.width || !rect.height) return;
     const cssWidth = Math.round(rect.width);
@@ -6386,25 +6378,14 @@
       canvas.width = pixelWidth;
       canvas.height = pixelHeight;
     }
-    // Double-buffer the chart so desktop-mode viewport resizes never expose a
-    // half-cleared frame while the one-second live feed is being repainted.
-    const buffer = canvas.__nfxFrameBuffer || (canvas.__nfxFrameBuffer = document.createElement("canvas"));
-    if (buffer.width !== pixelWidth || buffer.height !== pixelHeight) {
-      buffer.width = pixelWidth;
-      buffer.height = pixelHeight;
-    }
-    const ctx = buffer.getContext("2d");
+
+    const ctx = canvas.getContext("2d");
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     const w = cssWidth, h = cssHeight;
     ctx.clearRect(0, 0, w, h);
 
     const data = candleHistory[activeTokenId] || [];
-    if (!data.length) {
-      const output = canvas.getContext("2d");
-      output.setTransform(1, 0, 0, 1, 0, 0);
-      output.clearRect(0, 0, canvas.width, canvas.height);
-      return;
-    }
+    if (!data.length) return;
 
     const padL = 14, padR = 72, padT = 18, padB = 22;
     const plotW = w - padL - padR;
@@ -6479,10 +6460,6 @@
       });
       ctx.stroke();
     }
-    const output = canvas.getContext("2d");
-    output.setTransform(1, 0, 0, 1, 0, 0);
-    output.clearRect(0, 0, canvas.width, canvas.height);
-    output.drawImage(buffer, 0, 0);
   }
 
   window.drawNfxGlobalChart = drawGlobalChart;
@@ -6499,20 +6476,7 @@
   renderGlobalMarketTable();
   updateChartHeader();
   drawGlobalChart();
-  let chartResizeFrame = 0;
-  const scheduleGlobalChartResize = () => {
-    if (chartResizeFrame) cancelAnimationFrame(chartResizeFrame);
-    chartResizeFrame = requestAnimationFrame(() => { chartResizeFrame = 0; drawGlobalChart(); });
-  };
-  window.addEventListener("resize", scheduleGlobalChartResize, { passive: true });
-  if (typeof ResizeObserver !== "undefined") {
-    const chartBox = document.querySelector(".nfx-chart-box");
-    if (chartBox) {
-      window.__nfxChartResizeObserver?.disconnect();
-      window.__nfxChartResizeObserver = new ResizeObserver(scheduleGlobalChartResize);
-      window.__nfxChartResizeObserver.observe(chartBox);
-    }
-  }
+  window.addEventListener("resize", drawGlobalChart);
   window.__nfxGlobalMarketTimer = setInterval(tickLivePrices, 1000);
 })();
 </script>
