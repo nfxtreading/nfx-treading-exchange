@@ -1710,7 +1710,7 @@
         </div>
         <select id="txFilterSel" onchange="renderTxTable()" style="background:var(--bg-input);color:#fff;border:1px solid rgba(255,255,255,0.16);border-radius:8px;padding:6px 10px;">
           <option value="all">All Types</option><option value="Deposit">Deposit</option><option value="Withdrawal">Withdrawal</option>
-          <option value="Investment">Investment</option><option value="Referral Bonus">Referral Bonus</option><option value="Swap">Swap</option>
+          <option value="Investment">Investment</option><option value="NFT Purchase">NFT Purchase</option><option value="Referral Bonus">Referral Bonus</option><option value="Swap">Swap</option>
         </select>
       </div>
       <div class="table-box">
@@ -2017,6 +2017,10 @@
         <div class="field">
           <label>Daily Yield Rate (%)</label>
           <input type="number" step="0.1" id="admNftRateInput" />
+        </div>
+        <div class="field">
+          <label>NFT Lock Period (Days)</label>
+          <input type="number" step="1" min="1" max="3650" id="admNftLockDaysInput" placeholder="Default 30 days" />
         </div>
         <div class="field">
           <label>Upload New NFT Image (Auto-Compressed)</label>
@@ -2373,7 +2377,7 @@
   window.escapeAdminText = window.escapeAdminText || function(value) {
     return String(value ?? "").replace(/[&<>\"']/g, ch => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch]));
   };
-  function escapeAdminText(value) { return window.escapeAdminText(value); }
+  function escapeAdminText(value) { return String(value ?? "").replace(/[&<>\"']/g, ch => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;", "'":"&#39;"}[ch])); }
   const appState = {
     user: {
       username: "Guest",
@@ -3051,10 +3055,10 @@
       appState.swapHistory.unshift(historyItem);
       renderSwapHistoryTable();
       recordTx("Swap Request", `${amt.toFixed(2)} ${fromSym} → ${recv.toFixed(4)} ${toSym}`, historyItem.id, "Pending");
-      notify("Swap request submitted successfully. Amount deducted and held pending review.");
+      notify("Swap request submitted successfully. Balance will update after Admin approval.");
     } catch (err) {
       console.error("Swap save failed:", err);
-      notify(err?.code === "permission-denied" ? "Firestore Rules blocked this member transaction. Please contact support; no balance was changed." : (err.message || "Swap could not be saved. No balance was changed."));
+      notify("Swap request could not be submitted right now. Please try again later.");
     }
   }
 
@@ -3161,8 +3165,8 @@
         : `<div class="empty-msg">No NFTs in your collection yet.</div>`;
     } else {
       histPanel.innerHTML = appState.nftHistory.length
-        ? `<div class="table-box"><table><thead><tr><th>Time</th><th>NFT ID</th><th>Name</th><th>Price</th><th>Yield</th></tr></thead><tbody>${
-            appState.nftHistory.map(h => `<tr><td>${h.time}</td><td>${h.id}</td><td>${h.name}</td><td>$${h.price.toLocaleString()}</td><td>${h.rate}%/Day</td></tr>`).join("")
+        ? `<div class="table-box"><table><thead><tr><th>Purchase Date &amp; Time</th><th>NFT ID / Name</th><th>Price</th><th>Daily Yield</th><th>Daily Profit</th><th>Lock Period</th><th>Unlock Date</th></tr></thead><tbody>${
+            appState.nftHistory.map(h => `<tr><td>${h.approvedAt||h.time?new Date(h.approvedAt||h.time).toLocaleString():"—"}</td><td>${escapeAdminText(h.id||"—")}<br>${escapeAdminText(h.name||"—")}</td><td>${Number(h.price||0).toFixed(2)} USDT</td><td>${Number(h.rate||0)}% / day</td><td>${Number(h.dailyProfit ?? (Number(h.price||0)*Number(h.rate||0)/100)).toFixed(4)} USDT</td><td>${Number(h.lockDays||30)} days</td><td>${h.unlockAt?new Date(h.unlockAt).toLocaleString():"—"}</td></tr>`).join("")
           }</tbody></table></div>`
         : `<div class="empty-msg">No NFT purchase records yet.</div>`;
     }
@@ -3175,14 +3179,14 @@
     if (!Number.isFinite(purchasePrice) || purchasePrice <= 0) return notify("Invalid NFT price. Please refresh the NFT list.");
     if (String(item.id) !== String(id)) return notify("NFT selection changed. Please refresh and try again.");
     if (!window.auth?.currentUser || !appState.user.authUid) return notify("Please login before purchasing an NFT.");
-    const purchase = { ...item, price: purchasePrice, time: new Date().toISOString(), purchaseId: "NFTBUY-" + Date.now() };
+    const purchase = { ...item, price: purchasePrice, lockDays: Math.max(1, Number(item.lockDays || 30)), time: new Date().toISOString(), purchaseId: "NFTBUY-" + Date.now() };
     try {
       const request = await window.saveMemberNftPurchase({ purchase, price: purchasePrice });
       recordTx("NFT Purchase Request", `-${purchasePrice.toFixed(2)} USDT`, request?.requestId || purchase.purchaseId, "Pending");
       notify(`Purchase request for ${item.name} submitted. NFT and balance will update after review.`);
     } catch (err) {
       console.error("NFT purchase save failed:", err);
-      notify(err?.code === "permission-denied" ? "Firestore Rules blocked this member purchase. No balance was changed; secure member transaction writes must be enabled first." : (err.message || "NFT purchase could not be saved. No balance was changed."));
+      notify("NFT purchase request could not be submitted right now. Please try again later.");
     }
   }
 
@@ -3210,7 +3214,9 @@
   function renderTxTable() {
     const filter=document.getElementById("txFilterSel")?.value||"all";
     const live=Array.isArray(appState.liveRequestTransactions)?appState.liveRequestTransactions:[];
-    const rows=[...live,...appState.transactions].filter(t=>filter==="all"||t.type===filter||t.type===`${filter} Request`);
+    const liveIds=new Set(live.map(t=>String(t.txid||"")));
+    const local=(Array.isArray(appState.transactions)?appState.transactions:[]).filter(t=>!liveIds.has(String(t.txid||"")));
+    const rows=[...live,...local].filter(t=>filter==="all"||t.type===filter||t.type===`${filter} Request`);
     const body=document.getElementById("txTableBody");if(!body)return;
     if(!rows.length){body.innerHTML=`<tr><td colspan="7" class="empty-msg">No transactions recorded yet.</td></tr>`;return;}
     rows.sort((a,b)=>new Date(b.sortTime||b.datetime||0)-new Date(a.sortTime||a.datetime||0));
@@ -3277,7 +3283,7 @@
       notify('Withdrawal request submitted. Amount is held pending review.');
     } catch (err) {
       console.error('Withdrawal submission failed:', err);
-      notify(err?.message || 'Withdrawal request failed. No balance was changed.');
+      console.error("Member withdrawal request failed:",err); notify('Withdrawal request could not be submitted right now. Please try again later. No balance was changed.');
     } finally { if (submitBtn) submitBtn.disabled = false; }
   }
 
@@ -3767,6 +3773,7 @@
     document.getElementById("admNftCatInput").value = String(item.category);
     document.getElementById("admNftPriceInput").value = item.price;
     document.getElementById("admNftRateInput").value = item.rate;
+    document.getElementById("admNftLockDaysInput").value = Number(item.lockDays || 30);
     document.getElementById("admNftImgUrlInput").value = item.customImg ? item.img : "";
     pendingAdminNftImgData = item.img;
     const prevImg = document.getElementById("admNftPreviewImg");
@@ -3792,7 +3799,8 @@
       name: document.getElementById("admNftNameInput").value.trim() || item.name,
       category: Number(document.getElementById("admNftCatInput").value) || item.category,
       price: Number(document.getElementById("admNftPriceInput").value) || item.price,
-      rate: Number(document.getElementById("admNftRateInput").value) || item.rate
+      rate: Number(document.getElementById("admNftRateInput").value) || item.rate,
+      lockDays: Math.max(1, Math.min(3650, Number(document.getElementById("admNftLockDaysInput")?.value) || 30))
     };
     const defaultSvg = makeCharacterArtwork(temp);
     pendingAdminNftImgData = defaultSvg;
@@ -3844,6 +3852,7 @@
         if (ov.category !== undefined) nft.category = Number(ov.category);
         if (ov.price !== undefined) nft.price = Number(ov.price);
         if (ov.rate !== undefined) nft.rate = Number(ov.rate);
+        if (ov.lockDays !== undefined) nft.lockDays = Math.max(1, Math.min(3650, Number(ov.lockDays) || 30));
         if (ov.img) {
           nft.img = ov.img;
           nft.customImg = true;
@@ -4044,13 +4053,11 @@
   window.saveMemberSwapTransaction = async function({ historyItem, fromSym, toSym, amount, received }) {
     const member=auth.currentUser;if(!member)throw new Error("Please login before swapping.");
     if(!["USDT","NFX"].includes(fromSym)||!["USDT","NFX"].includes(toSym)||fromSym===toSym)throw new Error("Only USDT and NFX swaps are supported.");
-    const userRef=doc(db,"users",member.uid),ref=doc(collection(db,"swapRequests"));
-    await runTransaction(db,async tr=>{const us=await tr.get(userRef);if(!us.exists())throw new Error("Member account was not found.");const data=us.data();
-      const available=fromSym==="USDT"?Number(data.walletBalance??data.usdt??0):Number(data.nfxBalance??data.nfx??0);
-      if(!Number.isFinite(available)||available<Number(amount))throw new Error(`Insufficient available ${fromSym} balance.`);
-      const next=Number((available-Number(amount)).toFixed(8));
-      tr.update(userRef,fromSym==="USDT"?{walletBalance:next,usdt:next,lastSwapRequestId:ref.id,updatedAt:serverTimestamp()}:{nfxBalance:next,nfx:next,lastSwapRequestId:ref.id,updatedAt:serverTimestamp()});
-      tr.set(ref,{authUid:member.uid,username:data.username||appState.user.username||"",uid:data.uid||appState.user.uid||"",email:data.email||member.email||"",fromSym,toSym,amount:Number(amount),received:Number(received),historyItem:{...historyItem,status:"Pending"},status:"Pending",createdAt:serverTimestamp(),updatedAt:serverTimestamp()});});
+    const userSnap=await getDoc(doc(db,"users",member.uid));if(!userSnap.exists())throw new Error("Member account was not found.");
+    const data=userSnap.data();
+    const available=fromSym==="USDT"?Number(data.walletBalance??data.usdt??0):Number(data.nfxBalance??data.nfx??0);
+    if(!Number.isFinite(available)||available<Number(amount))throw new Error(`Insufficient available ${fromSym} balance.`);
+    const ref=await addDoc(collection(db,"swapRequests"),{authUid:member.uid,username:data.username||appState.user.username||"",uid:data.uid||appState.user.uid||"",email:data.email||member.email||"",fromSym,toSym,amount:Number(amount),received:Number(received),historyItem:{...historyItem,status:"Pending"},status:"Pending",createdAt:serverTimestamp(),updatedAt:serverTimestamp()});
     return {requestId:ref.id};
   };
   window.saveMemberNftPurchase = async function({ purchase, price }) {
@@ -4076,11 +4083,12 @@
     try {
       const now=Date.now();
       const investment={id:`INV-${now}`,amount:Number(amount.toFixed(2)),days,dailyRate:Number(range.rate),status:"Pending Approval",createdAtMs:now,unlockAtMs:now+days*86400000,createdAt:new Date(now).toISOString()};
-      const userRef=doc(db,"users",member.uid),ref=doc(collection(db,"investmentRequests"));
-      await runTransaction(db,async tr=>{const us=await tr.get(userRef);if(!us.exists())throw new Error("Member account was not found.");const data=us.data();const available=Number(data.walletBalance??data.usdt??0);if(!Number.isFinite(available)||available<amount)throw new Error("Insufficient available USDT balance.");const next=Number((available-amount).toFixed(2));tr.update(userRef,{walletBalance:next,usdt:next,lastInvestmentRequestId:ref.id,updatedAt:serverTimestamp()});tr.set(ref,{authUid:member.uid,username:data.username||appState.user.username||"",uid:data.uid||appState.user.uid||"",email:data.email||member.email||"",investment,amount:Number(amount.toFixed(2)),status:"Pending",createdAt:serverTimestamp(),updatedAt:serverTimestamp()});});
-      recordTx("Investment",`-${amount.toFixed(2)} USDT`,ref.id,"Pending");
-      notify(`Investment request submitted successfully. ${amount.toFixed(2)} USDT deducted and held pending review.`);
-    } catch(err) { notify(err?.message||"Investment request could not be submitted."); }
+      const userSnap=await getDoc(doc(db,"users",member.uid));if(!userSnap.exists())throw new Error("Member account was not found.");
+      const data=userSnap.data();const available=Number(data.walletBalance??data.usdt??0);if(!Number.isFinite(available)||available<amount)throw new Error("Insufficient available USDT balance.");
+      const ref=await addDoc(collection(db,"investmentRequests"),{authUid:member.uid,username:data.username||appState.user.username||"",uid:data.uid||appState.user.uid||"",email:data.email||member.email||"",investment,amount:Number(amount.toFixed(2)),status:"Pending",createdAt:serverTimestamp(),updatedAt:serverTimestamp()});
+      recordTx("Investment",`${amount.toFixed(2)} USDT`,ref.id,"Pending");
+      notify(`Investment request submitted successfully. ${amount.toFixed(2)} USDT will be deducted only after Admin approval.`);
+    } catch(err) { console.error("Investment request failed:",err); notify("Investment request could not be submitted right now. Please try again later."); }
   };
 
   async function releaseMaturedInvestments(authUid, data) {
@@ -4185,24 +4193,7 @@
     appState.user.authUid = data.authUid || auth.currentUser?.uid || "";
     const derivedReferralCode = "NFXR-" + String(auth.currentUser?.uid || data.authUid || "").replace(/[^a-z0-9]/gi, "").slice(-8).toUpperCase();
     appState.user.refCode = (data.referralCode && String(data.referralCode) !== String(data.uid)) ? data.referralCode : derivedReferralCode;
-    if (auth.currentUser?.uid && appState.user.refCode) {
-      const code = String(appState.user.refCode).trim().toUpperCase();
-      if (code) {
-        const memberInvestments = Array.isArray(data.investments) ? data.investments : [];
-        const isActiveMember = memberInvestments.some(inv => inv && inv.status === "Locked" && Number(inv.amount || 0) > 0);
-        setDoc(doc(db,"referralCodes",code),{authUid:auth.currentUser.uid,uid:data.uid||"",referralCode:code,isActive:isActiveMember,joinedAt:data.createdAt||data.registeredAt||null,updatedAt:serverTimestamp()},{merge:true})
-          .catch(err=>console.warn("Could not update public referral status:",err));
-      }
-    }
-    if (auth.currentUser?.uid && appState.user.refCode && data.referralCode !== appState.user.refCode) {
-      if (!window.__nfxReferralCodeWritePending) window.__nfxReferralCodeWritePending = new Set();
-      if (!window.__nfxReferralCodeWritePending.has(auth.currentUser.uid)) {
-        window.__nfxReferralCodeWritePending.add(auth.currentUser.uid);
-        updateDoc(doc(db, "users", auth.currentUser.uid), { referralCode: appState.user.refCode, updatedAt: serverTimestamp() })
-          .catch(err => console.warn("Could not persist independent referral code; check account permissions:", err))
-          .finally(() => window.__nfxReferralCodeWritePending.delete(auth.currentUser.uid));
-      }
-    }
+    // Member UI hydration is read-only. Referral directory/status writes are performed by trusted Admin approval flows.
     if (data.totpSecret) appState.user.totpSecret = data.totpSecret;
     appState.user.usdt = Number(data.walletBalance ?? data.usdt ?? 0);
     appState.user.hold = Number(data.holdBalance ?? data.hold ?? 0);
@@ -4268,7 +4259,7 @@
       if (snap.exists()) {
         const userData = snap.data();
         applyUserDocToUI(userData);
-        releaseMaturedInvestments(authUid, userData);
+        // Principal release is Admin-settlement controlled; member clients never write wallet balances.
       }
     }, (err) => {
       console.error("User snapshot error:", err);
@@ -4741,7 +4732,7 @@
     } catch (err) {
       const msg = String(err?.message || "");
       if (err?.code === "permission-denied" || /Missing or insufficient permissions/i.test(msg)) {
-        notify("Firestore permission denied. Publish the registration rules shown with this file: allow a signed-in user to create their own users/{uid} document and usernames/{username} mapping. No account was kept if Firestore rejected the write.");
+        console.error("Member registration write failed:",err); notify("Registration could not be completed right now. Please try again later.");
       } else {
         notify(msg || "Registration failed.");
       }
@@ -4762,7 +4753,7 @@
       closeModal("loginModal");
       notify("Login successful!");
     } catch (err) {
-      notify(err.message || "Email or password is incorrect.");
+      console.error("Member sign-in failed:",err); notify("Login could not be completed. Check your login details and try again.");
     }
   };
 
@@ -4809,16 +4800,15 @@
     } catch(e) { console.warn("Referral link parameter could not be read",e); }
   })();
 
+  let memberTeamUnsub = null;
   window.loadMemberTeam = async function() {
     const tbody = document.getElementById("memberTeamBody");
     if (!tbody) return;
     if (!auth.currentUser) { tbody.innerHTML = `<tr><td colspan="2" class="empty-msg">Please log in to view your team.</td></tr>`; return; }
+    if (memberTeamUnsub) { try { memberTeamUnsub(); } catch (_) {} memberTeamUnsub = null; }
     tbody.innerHTML = `<tr><td colspan="2" class="empty-msg">Loading team members…</td></tr>`;
-    try {
-      // referralCodes contains only public referral identifiers and sponsor links, never balances or private profile data.
-      const snap = await getDocs(collection(db, "referralCodes"));
+    memberTeamUnsub = onSnapshot(collection(db, "referralCodes"), snap => {
       const members = snap.docs.map(d => ({docId:d.id, ...d.data()}));
-      const me = members.find(u => u.authUid === auth.currentUser.uid) || {};
       const childrenByParent = new Map();
       members.forEach(u => {
         const parent = teamNorm(u.parentAuthUid);
@@ -4847,11 +4837,10 @@
       const activeEl=document.getElementById("teamActiveMembers"); if(activeEl) activeEl.textContent=String(activeCount);
       const countBox=document.getElementById("teamLevelCounts"); if(countBox) countBox.innerHTML=counts.map((n,i)=>`<div class="stat-box"><div class="stat-lbl">D${i+1} Members</div><div class="stat-num">${n}</div></div>`).join("");
       window.filterMemberTeam();
-    } catch(err) {
-      console.error("Member referral directory read failed:", err);
-      tbody.innerHTML=`<tr><td colspan="2" class="empty-msg">Could not load team. Please refresh and try again later.</td></tr>`;
-      notify(err.message||"Failed to load team members.");
-    }
+    }, err => {
+      console.error("Member referral directory listener failed:", err);
+      tbody.innerHTML=`<tr><td colspan="2" class="empty-msg">Team information is temporarily unavailable. Please try again later.</td></tr>`;
+    });
   };
 
   window.syncReferralDirectoryForAdmin = async function() {
@@ -5075,17 +5064,20 @@
           if(idx<0)idx=event.index;
           const investment=investments[idx],due=nfxInvestmentDue(investment,Date.now());
           if(!investment||!due.days||!due.amount)return false;
-          const updatedInvestment={...investment,settledDays:Math.max(0,Math.floor(Number(investment.settledDays||0)))+due.days,lastSettledDay:day,lastSettlementAmount:due.amount};
+          const matured=investment.status==='Locked'&&Number(investment.unlockAtMs||0)>0&&Number(investment.unlockAtMs)<=Date.now();
+          const principalRelease=matured? nfxRoundMoney(Number(investment.amount||0)):0;
+          const updatedInvestment={...investment,settledDays:Math.max(0,Math.floor(Number(investment.settledDays||0)))+due.days,lastSettledDay:day,lastSettlementAmount:due.amount,...(matured?{status:'Unlocked',unlockedAt:new Date().toISOString(),principalReleasedAt:new Date().toISOString()}: {})};
           investments[idx]=updatedInvestment;
-          const sourceWallet=nfxRoundMoney(Number(source.walletBalance??source.usdt??0)+due.amount);
-          tx.update(sourceRef,{walletBalance:sourceWallet,usdt:sourceWallet,dailyProfit:nfxRoundMoney(Number(source.dailyProfit||0)+due.amount),totalIncome:nfxRoundMoney(Number(source.totalIncome||0)+due.amount),investments,updatedAt:serverTimestamp()});
+          const sourceWallet=nfxRoundMoney(Number(source.walletBalance??source.usdt??0)+due.amount+principalRelease);
+          const nextHold=nfxRoundMoney(Math.max(0,Number(source.holdBalance??source.hold??0)-principalRelease));
+          tx.update(sourceRef,{walletBalance:sourceWallet,usdt:sourceWallet,holdBalance:nextHold,dailyProfit:nfxRoundMoney(Number(source.dailyProfit||0)+due.amount),totalIncome:nfxRoundMoney(Number(source.totalIncome||0)+due.amount),investments,updatedAt:serverTimestamp()});
           let commissionTotal=0;const paid=[];
           for(const entry of ancestorSnaps){if(!entry.snap.exists())continue;const recipient=entry.snap.data()||{},commission=nfxRoundMoney(due.amount*entry.meta.rate/100);if(commission<=0)continue;
             const wallet=nfxRoundMoney(Number(recipient.walletBalance??recipient.usdt??0)+commission);
             tx.update(entry.meta.ref,{walletBalance:wallet,usdt:wallet,teamCommission:nfxRoundMoney(Number(recipient.teamCommission||0)+commission),teamIncome:nfxRoundMoney(Number(recipient.teamIncome||0)+commission),totalIncome:nfxRoundMoney(Number(recipient.totalIncome||0)+commission),updatedAt:serverTimestamp()});
             commissionTotal=nfxRoundMoney(commissionTotal+commission);paid.push({authUid:entry.meta.authUid,depth:entry.meta.depth+1,rate:entry.meta.rate,amount:commission});
           }
-          tx.set(markerRef,{settlementDate:day,sourceAuthUid:event.sourceAuthUid,investmentId:event.investmentId,dueDays:due.days,dailyProfit:due.amount,commissionTotal,commissions:paid,totalCredited:nfxRoundMoney(due.amount+commissionTotal),createdAt:serverTimestamp(),createdBy:auth.currentUser.uid});
+          tx.set(markerRef,{settlementDate:day,sourceAuthUid:event.sourceAuthUid,investmentId:event.investmentId,dueDays:due.days,dailyProfit:due.amount,commissionTotal,commissions:paid,principalReleased:principalRelease,totalCredited:nfxRoundMoney(due.amount+commissionTotal+principalRelease),createdAt:serverTimestamp(),createdBy:auth.currentUser.uid});
           return true;
         });
         if(didProcess)processed++;else skipped++;
@@ -5130,6 +5122,7 @@
     admNftCatInput: { nft:true },
     admNftPriceInput: { nft:true, numeric:true },
     admNftRateInput: { nft:true, numeric:true },
+    admNftLockDaysInput: { nft:true, numeric:true },
     admNftImgUrlInput: { nft:true }
   };
 
@@ -5443,12 +5436,22 @@
       const childRef=doc(db,"users",childId),parentRef=doc(db,"users",parentId);
       const childCode=String(child.referralCode||("NFXR-"+childId.replace(/[^a-z0-9]/gi,"").slice(-8).toUpperCase()));
       const parentCode=String(parent.referralCode||("NFXR-"+parentId.replace(/[^a-z0-9]/gi,"").slice(-8).toUpperCase()));
+      const oldParentId=String(child.referrerAuthUid||"");
+      const countDirect=(ownerId)=>directorySnap.docs.filter(d=>String(d.data()?.parentAuthUid||"")===ownerId && String(d.data()?.authUid||"")!==childId).length;
+      const nextParentCount=countDirect(parentId)+1;
+      const oldParentCount=oldParentId&&oldParentId!==parentId?countDirect(oldParentId):null;
       await runTransaction(db,async tx=>{
-        const [cs,ps]=await Promise.all([tx.get(childRef),tx.get(parentRef)]);
+        const refsToRead=[tx.get(childRef),tx.get(parentRef)];
+        const oldParentRef=oldParentId&&oldParentId!==parentId?doc(db,"users",oldParentId):null;
+        if(oldParentRef)refsToRead.push(tx.get(oldParentRef));
+        const snaps=await Promise.all(refsToRead);
+        const cs=snaps[0],ps=snaps[1],os=snaps[2];
         if(!cs.exists()||!ps.exists())throw new Error("One of the member records no longer exists.");
         const c=cs.data()||{},p=ps.data()||{};
         if(childId===parentId)throw new Error("A member cannot be assigned to themselves.");
         tx.update(childRef,{referralCode:childCode,referrerAuthUid:parentId,referrerUid:String(p.uid||""),invitedBy:parentCode,updatedAt:serverTimestamp()});
+        tx.update(parentRef,{teamMembers:nextParentCount,directTeam:nextParentCount,updatedAt:serverTimestamp()});
+        if(oldParentRef&&os?.exists())tx.update(oldParentRef,{teamMembers:Math.max(0,oldParentCount),directTeam:Math.max(0,oldParentCount),updatedAt:serverTimestamp()});
         tx.set(doc(db,"referralCodes",childCode),{authUid:childId,uid:String(c.uid||child.uid||""),referralCode:childCode,parentAuthUid:parentId,parentReferralCode:parentCode,isActive:(Array.isArray(c.investments)&&c.investments.some(inv=>inv&&inv.status==="Locked"&&Number(inv.amount||0)>0)),updatedAt:serverTimestamp()},{merge:true});
         tx.set(doc(db,"referralCodes",parentCode),{authUid:parentId,uid:String(p.uid||parent.uid||""),referralCode:parentCode,parentAuthUid:p.referrerAuthUid||null,parentReferralCode:p.invitedBy||null,updatedAt:serverTimestamp()},{merge:true});
       });
@@ -5531,6 +5534,7 @@
     const updatedCat = Number(document.getElementById("admNftCatInput").value) || item.category;
     const updatedPrice = Number(document.getElementById("admNftPriceInput").value) || item.price;
     const updatedRate = Number(document.getElementById("admNftRateInput").value) || item.rate;
+    const updatedLockDays = Math.max(1, Math.min(3650, Number(document.getElementById("admNftLockDaysInput").value) || 30));
     const manualUrl = document.getElementById("admNftImgUrlInput").value.trim();
     const finalImg = manualUrl || pendingAdminNftImgData || item.img;
 
@@ -5539,6 +5543,7 @@
       category: updatedCat,
       price: updatedPrice,
       rate: updatedRate,
+      lockDays: updatedLockDays,
       img: finalImg
     };
 
@@ -5600,8 +5605,7 @@
         : `<tr><td>${x.uid||"—"}<br><small>${requestDate(x.createdAt)}</small></td><td>${x.network||"—"}</td><td style="max-width:180px;word-break:break-all;">${x.address||"—"}</td><td>${money2(x.amount).toFixed(2)} USDT<br><small>Fee: ${money2(x.fee).toFixed(2)} · Net: ${money2(x.receiveAmount).toFixed(2)} USDT</small></td><td style="word-break:break-all;">${x.payoutTxid||"—"}</td><td>${x.status==="Paid"?"Successful":x.status==="Rejected"?"Failed":x.status||"Pending"}</td></tr>`).join("");
     } catch (err) {
       console.error(`${type} history load failed:`, err);
-      body.innerHTML = `<tr><td colspan="6" class="empty-msg">Unable to load ${type} history: ${escapeAdminText(err?.message || "Firestore permission denied")}</td></tr>`;
-      notify(`${type === "deposit" ? "Deposit" : "Withdrawal"} history error: ${err?.message || "Check Firestore Rules."}`);
+      body.innerHTML = `<tr><td colspan="6" class="empty-msg">History is temporarily unavailable. Please try again later.</td></tr>`;
     }
   }
   let memberRequestUnsubs = [];
@@ -5627,8 +5631,7 @@
         console.error(`${col} transaction history listener:`,err);
         const targetId = col === "depositRequests" ? "memberDepositHistoryBody" : col === "withdrawRequests" ? "memberWithdrawalHistoryBody" : "txTableBody";
         const target = document.getElementById(targetId);
-        if (target) target.innerHTML = `<tr><td colspan="7" class="empty-msg">History load failed: ${escapeAdminText(err?.message || "Firestore permission denied")}</td></tr>`;
-        notify(`Transaction history error: ${err?.message || "Check Firestore Rules."}`);
+        if (target) target.innerHTML = `<tr><td colspan="7" class="empty-msg">History is temporarily unavailable. Please try again later.</td></tr>`;
       });memberRequestUnsubs.push(unsub);
     });
     [["depositRequests","memberDepositHistoryBody","deposit"],["withdrawRequests","memberWithdrawalHistoryBody","withdrawal"]].forEach(([col,body,type])=>{
@@ -5664,14 +5667,14 @@
       await runTransaction(db, async (tr) => {
         const ref = doc(db,"depositRequests",requestId);
         const txRef = doc(db,"depositTxids",safeTx);
-        const old = await tr.get(ref); const txOld = await tr.get(txRef);
-        if (old.exists() || txOld.exists()) throw new Error("This TXID has already been submitted on a network. Duplicate deposit credit is blocked.");
+        const txOld = await tr.get(txRef);
+        if (txOld.exists()) throw new Error("This TXID has already been submitted on a network. Duplicate deposit credit is blocked.");
         tr.set(ref,{authUid:auth.currentUser.uid,username:u.username||appState.user.username,uid:u.uid||appState.user.uid,email:u.email||auth.currentUser.email||"",amount,network,txid,depositAddress:appState.addresses[network]||"",status:"Pending",source:"member_request",createdAt:serverTimestamp(),updatedAt:serverTimestamp()});
         tr.set(txRef,{requestId,network,authUid:auth.currentUser.uid,createdAt:serverTimestamp()});
       });
       document.getElementById("dTxid").value=""; closeModal("depositModal"); notify("Deposit submitted successfully. Pending Admin verification.");
       memberRequestRows("depositRequests","memberDepositHistoryBody","deposit");
-    } catch(err) { console.error("Deposit request failed:",err); notify(err?.message || "Deposit request failed. Please check network and Firestore permissions."); }
+    } catch(err) { console.error("Deposit request failed:",err); notify("Deposit request could not be submitted right now. Please try again later."); }
     finally { if(submitBtn) submitBtn.disabled=false; }
   };
   window.onWithdraw = async function(e) {
@@ -5690,7 +5693,7 @@
       notify(`Withdrawal request submitted successfully. ${amount.toFixed(2)} USDT deducted and held. Net payout: ${result.receiveAmount.toFixed(2)} USDT.`);
       await memberRequestRows("withdrawRequests","memberWithdrawalHistoryBody","withdrawal");
       if(typeof renderWalletPanel==="function")renderWalletPanel();
-    }catch(err){console.error("Withdrawal request failed:",err);notify(err?.message||"Withdrawal request failed.");}
+    }catch(err){console.error("Withdrawal request failed:",err);notify("Withdrawal request could not be submitted right now. Please try again later.");}
     finally{if(submitBtn)submitBtn.disabled=false;}
   };
   window.syncWithdrawModalBoundAddress = function() {
@@ -5789,17 +5792,21 @@
       const ur=doc(db,'users',r.authUid),us=await tr.get(ur);if(!us.exists())throw new Error('Member account not found.');const u=us.data();
       const available=Number(u.walletBalance??u.usdt??0), nfx=Number(u.nfxBalance??u.nfx??0);
       if(kind==='swap'){
-        // Source amount was deducted atomically when the member submitted this request.
+        const fromBalance=r.fromSym==='USDT'?available:nfx;
+        if(!['USDT','NFX'].includes(r.fromSym)||!['USDT','NFX'].includes(r.toSym)||r.fromSym===r.toSym)throw new Error('Invalid swap pair.');
+        if(!Number.isFinite(fromBalance)||fromBalance<Number(r.amount))throw new Error(`Member has insufficient ${r.fromSym} balance for approval.`);
         let nextUsdt=available,nextNfx=nfx;
-        if(r.toSym==='USDT')nextUsdt=Number((nextUsdt+r.received).toFixed(8));else nextNfx=Number((nextNfx+r.received).toFixed(8));
+        if(r.fromSym==='USDT')nextUsdt=Number((nextUsdt-Number(r.amount)).toFixed(8));else nextNfx=Number((nextNfx-Number(r.amount)).toFixed(8));
+        if(r.toSym==='USDT')nextUsdt=Number((nextUsdt+Number(r.received)).toFixed(8));else nextNfx=Number((nextNfx+Number(r.received)).toFixed(8));
         const hist={...(r.historyItem||{}),status:'Approved',approvedAt:new Date().toISOString()};
         tr.update(ur,{walletBalance:nextUsdt,usdt:nextUsdt,nfxBalance:nextNfx,nfx:nextNfx,swapHistory:[hist,...(Array.isArray(u.swapHistory)?u.swapHistory:[])].slice(0,200),updatedAt:serverTimestamp()});
       }else if(kind==='nft'){
-        if(available<Number(r.price))throw new Error('Member no longer has enough USDT.');const next=Number((available-Number(r.price)).toFixed(2));const purchase={...(r.purchase||{}),status:'Owned',approvedAt:new Date().toISOString()};
+        if(available<Number(r.price))throw new Error('Member no longer has enough USDT.');const next=Number((available-Number(r.price)).toFixed(2));const approvedAt=new Date();const basePurchase=r.purchase||{};const lockDays=Math.max(1,Math.min(3650,Number(basePurchase.lockDays||30)));const rate=Number(basePurchase.rate||0);const purchase={...basePurchase,price:Number(r.price),rate,lockDays,dailyProfit:Number((Number(r.price)*rate/100).toFixed(8)),status:'Owned',approvedAt:approvedAt.toISOString(),time:approvedAt.toISOString(),unlockAtMs:approvedAt.getTime()+lockDays*86400000,unlockAt:new Date(approvedAt.getTime()+lockDays*86400000).toISOString()};
         tr.update(ur,{walletBalance:next,usdt:next,ownedNfts:[purchase,...(Array.isArray(u.ownedNfts)?u.ownedNfts:[])].slice(0,300),nftHistory:[purchase,...(Array.isArray(u.nftHistory)?u.nftHistory:[])].slice(0,500),updatedAt:serverTimestamp()});
       }else{
-        const amount=Number(r.amount);const approvedNow=new Date();const inv={...(r.investment||{}),status:'Locked',approvedAt:approvedNow.toISOString(),approvedAtMs:approvedNow.getTime()};
-        tr.update(ur,{holdBalance:Number((Number(u.holdBalance??u.hold??0)+amount).toFixed(2)),investments:[...(Array.isArray(u.investments)?u.investments:[]),inv],updatedAt:serverTimestamp()});
+        const amount=Number(r.amount);if(!Number.isFinite(amount)||amount<=0||available<amount)throw new Error('Member has insufficient USDT balance for investment approval.');const approvedNow=new Date();const inv={...(r.investment||{}),status:'Locked',approvedAt:approvedNow.toISOString(),approvedAtMs:approvedNow.getTime(),unlockAtMs:approvedNow.getTime()+Number(r.investment?.days||30)*86400000};
+        const nextAvailable=Number((available-amount).toFixed(2));
+        tr.update(ur,{walletBalance:nextAvailable,usdt:nextAvailable,holdBalance:Number((Number(u.holdBalance??u.hold??0)+amount).toFixed(2)),investments:[...(Array.isArray(u.investments)?u.investments:[]),inv],updatedAt:serverTimestamp()});
         // Public referral directory exposes only membership status, never balances or profit amounts.
         const memberCode=String(u.referralCode||('NFXR-'+String(r.authUid||'').replace(/[^a-z0-9]/gi,'').slice(-8))).trim().toUpperCase();
         if(memberCode) tr.set(doc(db,'referralCodes',memberCode),{authUid:r.authUid,uid:String(u.uid||''),referralCode:memberCode,parentAuthUid:u.referrerAuthUid||null,parentReferralCode:u.invitedBy||null,isActive:true,updatedAt:serverTimestamp()},{merge:true});
@@ -5811,9 +5818,8 @@
   window.adminRejectTradeRequest = async function(kind,id){
     if(!window.__isVerifiedAdmin)return notify('Master Admin login required.');const coll=kind==='swap'?'swapRequests':kind==='nft'?'nftPurchaseRequests':'investmentRequests';
     try{await runTransaction(db,async tr=>{const rr=doc(db,coll,id),rs=await tr.get(rr);if(!rs.exists())throw new Error('Request not found.');const r=rs.data();if(r.status!=='Pending')throw new Error('Already processed.');const ur=doc(db,'users',r.authUid),us=await tr.get(ur);if(!us.exists())throw new Error('Member account not found.');const u=us.data();
-      if(kind==='swap'){const bal=r.fromSym==='USDT'?Number(u.walletBalance??u.usdt??0):Number(u.nfxBalance??u.nfx??0);const restored=Number((bal+Number(r.amount)).toFixed(8));tr.update(ur,r.fromSym==='USDT'?{walletBalance:restored,usdt:restored,updatedAt:serverTimestamp()}:{nfxBalance:restored,nfx:restored,updatedAt:serverTimestamp()});}
-      else if(kind==='investment'){const restored=Number((Number(u.walletBalance??u.usdt??0)+Number(r.amount)).toFixed(2));tr.update(ur,{walletBalance:restored,usdt:restored,updatedAt:serverTimestamp()});}
-      tr.update(rr,{status:'Rejected',reviewedAt:serverTimestamp(),reviewedBy:auth.currentUser.uid,updatedAt:serverTimestamp()});});notify('Request rejected. Reserved amount returned to member wallet.');await loadAdminTradeRequests();}catch(e){notify(e.message||'Reject failed.');}
+      // Member funds are not deducted before approval, so rejection changes only the request status.
+      tr.update(rr,{status:'Rejected',reviewedAt:serverTimestamp(),reviewedBy:auth.currentUser.uid,updatedAt:serverTimestamp()});});notify('Request rejected. No member balance was changed.');await loadAdminTradeRequests();}catch(e){notify(e.message||'Reject failed.');}
   };
 
   window.copyMemberWithdrawAddress = async(id)=>{ const snap=await getDoc(doc(db,"withdrawRequests",id)); if(!snap.exists()) return notify("Request not found."); try{await navigator.clipboard.writeText(snap.data().address||"");notify("Member wallet address copied.");}catch(e){notify("Copy failed; select the address manually.");} };
