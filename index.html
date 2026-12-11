@@ -2070,13 +2070,24 @@
         <div class="field"><label>Account UID অথবা NFX Member UID</label><input type="text" id="admTargetAuthUid" placeholder="Auth UID / NFX-xxxxxx" autocomplete="off" /></div>
         <div class="field"><label>Member Identity Verification</label><button type="button" class="btn btn-ghost" onclick="window.lookupAdminMemberIdentity()">Verify Member UID</button><div id="admTargetMemberIdentity" style="margin-top:8px;padding:10px;border:1px solid rgba(255,255,255,.12);border-radius:8px;color:var(--text-muted);font-size:12px;">Enter an Auth UID or NFX Member UID, then verify to display the member identity.</div></div>
         <div class="field"><label>Wallet Balance (USDT)</label><input type="number" step="any" id="admWalletBal" placeholder="e.g. 500" /></div>
+        <div class="field"><label>Hold Balance (USDT)</label><input type="number" step="any" id="admHoldBal" placeholder="Current hold balance" /></div>
+        <div class="field"><label>NFX Balance</label><input type="number" step="any" id="admNfxBal" placeholder="Current NFX balance" /></div>
+        <div class="field"><label>Daily Profit (USDT)</label><input type="number" step="any" id="admDailyProfit" placeholder="Current daily profit" /></div>
+        <div class="field"><label>Total Income (USDT)</label><input type="number" step="any" id="admTotalIncome" placeholder="Current total income" /></div>
         <div class="field"><label>Team Members Count</label><input type="number" step="1" id="admTeamMembers" placeholder="e.g. 12" /></div>
         <div class="field"><label>Team Income (USDT)</label><input type="number" step="any" id="admTeamIncome" placeholder="e.g. 150" /></div>
         <div class="field"><label>Team Commission (USDT)</label><input type="number" step="any" id="admTeamCommission" placeholder="e.g. 45" /></div>
         <div class="field"><label>Joining Bonus (USDT)</label><input type="number" step="any" id="admJoiningBonus" placeholder="e.g. 20" /></div>
         <div class="field"><label for="admSwipeEnabled">Member Swipe Function</label><select id="admSwipeEnabled"><option value="">No change</option><option value="true">Enabled</option><option value="false">Disabled</option></select><small style="color:var(--text-muted);font-size:11px;">Controls the saved swipeEnabled flag for this member.</small></div>
       </div>
-      <button class="btn btn-crimson" onclick="submitAdminMemberOverride()">Push Live Member Update</button>
+      <div id="admLiveMemberSnapshot" class="stat-box" style="margin:12px 0;border-color:rgba(16,185,129,.35);">
+        <div style="font-weight:800;color:#34d399;">Live Member Current Data</div>
+        <div id="admLiveMemberSnapshotBody" class="view-desc" style="margin-top:8px;">Search a member and click Load Edit to watch their current Firestore values live.</div>
+        <div id="admLiveMemberSnapshotUpdated" class="view-desc" style="margin-top:6px;"></div>
+        <div id="admLiveDownlineCounts" style="margin-top:10px;"></div>
+      </div>
+      <button class="btn btn-crimson" onclick="submitAdminMemberOverride()">Save Member Changes</button>
+      <button type="button" class="btn btn-ghost" onclick="window.stopAdminMemberLiveEdit?.()">Stop Live Member View</button>
     </div>
 
     <div class="view-panel" style="margin-top:16px;" id="adminSearchDeletePanel">
@@ -4019,12 +4030,20 @@
     const uid = document.getElementById("admTargetAuthUid").value.trim();
     const payload = {};
     const vWallet = document.getElementById("admWalletBal").value;
+    const vHold = document.getElementById("admHoldBal")?.value ?? "";
+    const vNfx = document.getElementById("admNfxBal")?.value ?? "";
+    const vDaily = document.getElementById("admDailyProfit")?.value ?? "";
+    const vTotal = document.getElementById("admTotalIncome")?.value ?? "";
     const vTeam = document.getElementById("admTeamMembers").value;
     const vIncome = document.getElementById("admTeamIncome").value;
     const vComm = document.getElementById("admTeamCommission").value;
     const vBonus = document.getElementById("admJoiningBonus").value;
 
     if (vWallet !== "") { payload.walletBalance = Number(vWallet); payload.usdt = Number(vWallet); }
+    if (vHold !== "") { payload.holdBalance = Number(vHold); payload.hold = Number(vHold); }
+    if (vNfx !== "") { payload.nfxBalance = Number(vNfx); payload.nfx = Number(vNfx); }
+    if (vDaily !== "") payload.dailyProfit = Number(vDaily);
+    if (vTotal !== "") payload.totalIncome = Number(vTotal);
     if (vTeam !== "") payload.teamMembers = Number(vTeam);
     if (vIncome !== "") payload.teamIncome = Number(vIncome);
     if (vComm !== "") payload.teamCommission = Number(vComm);
@@ -4032,6 +4051,8 @@
     const swipeSetting = document.getElementById("admSwipeEnabled")?.value;
     if (swipeSetting) payload.swipeEnabled = swipeSetting === "true";
 
+    if (!uid) return notify("Select a member using UID Search → Load Edit first.");
+    if (!Object.keys(payload).length && !document.getElementById("admSwipeEnabled")?.value) return notify("No member changes entered.");
     if (typeof window.adminPushMemberUpdate === "function") {
       window.adminPushMemberUpdate(uid, payload);
     }
@@ -5035,6 +5056,115 @@
     }
   };
 
+
+  // Master Admin live member editor: keep the selected account snapshot synchronized with Firestore.
+  let adminMemberLiveEditUnsub = null;
+  let adminMemberLiveTeamUnsub = null;
+  let adminMemberLiveEditUid = "";
+  const adminMemberMoney = value => Number(value || 0).toFixed(2);
+  window.stopAdminMemberLiveEdit = function() {
+    if (adminMemberLiveEditUnsub) { adminMemberLiveEditUnsub(); adminMemberLiveEditUnsub = null; }
+    if (adminMemberLiveTeamUnsub) { adminMemberLiveTeamUnsub(); adminMemberLiveTeamUnsub = null; }
+    adminMemberLiveEditUid = "";
+    const status = document.getElementById("admLiveMemberSnapshotUpdated");
+    if (status) status.textContent = "Live member listener stopped.";
+  };
+  window.loadAdminMemberLiveEdit = async function(identifier) {
+    if (!window.__isVerifiedAdmin) return notify("Master Admin login required.");
+    try {
+      const targetDocId = await resolveMemberDocumentId(identifier);
+      if (adminMemberLiveEditUnsub) { adminMemberLiveEditUnsub(); adminMemberLiveEditUnsub = null; }
+      if (adminMemberLiveTeamUnsub) { adminMemberLiveTeamUnsub(); adminMemberLiveTeamUnsub = null; }
+      adminMemberLiveEditUid = targetDocId;
+      const box = document.getElementById("admLiveMemberSnapshotBody");
+      const updated = document.getElementById("admLiveMemberSnapshotUpdated");
+      if (box) box.textContent = "Connecting to live Firestore member data…";
+      adminMemberLiveEditUnsub = onSnapshot(doc(db, "users", targetDocId), snap => {
+        if (!snap.exists()) {
+          if (box) box.textContent = "This member record no longer exists.";
+          return;
+        }
+        const m = snap.data() || {};
+        const setVal = (id, value) => { const el = document.getElementById(id); if (el) el.value = String(value ?? 0); };
+        setVal("admWalletBal", m.walletBalance ?? m.usdt ?? 0);
+        setVal("admHoldBal", m.holdBalance ?? m.hold ?? 0);
+        setVal("admNfxBal", m.nfxBalance ?? m.nfx ?? 0);
+        setVal("admDailyProfit", m.dailyProfit ?? 0);
+        setVal("admTotalIncome", m.totalIncome ?? 0);
+        setVal("admTeamMembers", m.teamMembers ?? m.directTeam ?? 0);
+        setVal("admTeamIncome", m.teamIncome ?? 0);
+        setVal("admTeamCommission", m.teamCommission ?? 0);
+        setVal("admJoiningBonus", m.joiningBonus ?? 0);
+        const swipe = document.getElementById("admSwipeEnabled");
+        if (swipe) swipe.value = String(m.swipeEnabled !== false);
+        const identity = document.getElementById("admTargetMemberIdentity");
+        if (identity) identity.innerHTML =
+          `<div style="color:#34d399;font-weight:800;margin-bottom:5px;">Live member verified</div>`+
+          `<div><b>Username:</b> ${escapeAdminText(String(m.username || "Not set"))}</div>`+
+          `<div><b>Email:</b> ${escapeAdminText(String(m.email || "Not set"))}</div>`+
+          `<div><b>NFX Member UID:</b> ${escapeAdminText(String(m.uid || "Not set"))}</div>`+
+          `<div><b>Account UID:</b> <span style="word-break:break-all;">${escapeAdminText(targetDocId)}</span></div>`;
+        const details = [
+          ["Wallet Balance", adminMemberMoney(m.walletBalance ?? m.usdt) + " USDT"],
+          ["Hold Balance", adminMemberMoney(m.holdBalance ?? m.hold) + " USDT"],
+          ["NFX Balance", Number(m.nfxBalance ?? m.nfx ?? 0).toFixed(6) + " NFX"],
+          ["Daily Profit", adminMemberMoney(m.dailyProfit) + " USDT"],
+          ["Total Income", adminMemberMoney(m.totalIncome) + " USDT"],
+          ["Team Members", String(Number(m.teamMembers ?? m.directTeam ?? 0))],
+          ["Team Income", adminMemberMoney(m.teamIncome) + " USDT"],
+          ["Team Commission", adminMemberMoney(m.teamCommission) + " USDT"],
+          ["Joining Bonus", adminMemberMoney(m.joiningBonus) + " USDT"],
+          ["Status", String(m.status || "active")],
+          ["Investments", String(Array.isArray(m.investments) ? m.investments.length : 0)],
+          ["NFT Assets", String(Array.isArray(m.nfts) ? m.nfts.length : Array.isArray(m.ownedNfts) ? m.ownedNfts.length : 0)],
+          ["Deposit Records", String(Array.isArray(m.deposits) ? m.deposits.length : 0)],
+          ["Withdrawal Records", String(Array.isArray(m.withdrawals) ? m.withdrawals.length : 0)]
+        ];
+        if (box) box.innerHTML = `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:8px;">${details.map(([k,v]) => `<div style="padding:8px;border:1px solid rgba(255,255,255,.09);border-radius:8px;"><div class="stat-lbl">${escapeAdminText(k)}</div><div style="font-weight:800;color:#fff;margin-top:3px;">${escapeAdminText(v)}</div></div>`).join("")}</div>`;
+        if (updated) updated.textContent = `LIVE • Firestore updated ${new Date().toLocaleTimeString()} • ${targetDocId}`;
+      }, err => {
+        console.error("Admin selected-member live listener error:", err);
+        if (box) box.textContent = "Live data could not be loaded. Check Firestore Rules for Admin read access to users/{uid}.";
+        if (updated) updated.textContent = err?.message || "Live listener error";
+      });
+      // Keep actual D1-D10 counts live as the referral tree changes in Firestore.
+      adminMemberLiveTeamUnsub = onSnapshot(collection(db, "users"), usersSnap => {
+        const all = usersSnap.docs.map(d => ({docId:d.id, ...(d.data() || {})}));
+        const root = all.find(u => u.docId === targetDocId);
+        const norm = v => String(v || "").trim().toLowerCase();
+        const aliases = u => [u.docId,u.authUid,u.uid,u.referralCode].map(norm).filter(Boolean);
+        const rootAliases = root ? aliases(root) : [norm(targetDocId)];
+        const levelCounts = Array(10).fill(0);
+        let frontier = all.filter(u => [u.referrerAuthUid,u.invitedBy,u.referrerCode,u.sponsorCode,u.parentReferralCode,u.parentUid,u.referrerUid].map(norm).some(k => rootAliases.includes(k)));
+        const seen = new Set([targetDocId]);
+        for (let level=0; level<10 && frontier.length; level++) {
+          const next=[];
+          frontier.forEach(u => {
+            if (seen.has(u.docId)) return;
+            seen.add(u.docId); levelCounts[level]++;
+            const childAliases=aliases(u);
+            all.forEach(candidate => {
+              const parent=norm(candidate.referrerAuthUid||candidate.invitedBy||candidate.referrerCode||candidate.sponsorCode||candidate.parentReferralCode||candidate.parentUid||candidate.referrerUid);
+              if (childAliases.includes(parent) && !seen.has(candidate.docId)) next.push(candidate);
+            });
+          });
+          frontier=next;
+        }
+        const adj=root?.downlineManualCounts||{};
+        const total=levelCounts.reduce((a,b)=>a+b,0);
+        const el=document.getElementById("admLiveDownlineCounts");
+        if(el) el.innerHTML=`<div style="font-weight:800;color:#fbbf24;margin-bottom:6px;">LIVE Actual Downline Counts · Total ${total}</div><div style="display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;">${levelCounts.map((n,i)=>`<div style="padding:7px;border:1px solid rgba(255,255,255,.09);border-radius:7px;text-align:center;"><div class="stat-lbl">D${i+1}</div><b>${n}</b><div style="font-size:10px;color:var(--text-muted);">Adj. +${Math.max(0,Number(adj[String(i+1)]||0))}</div></div>`).join("")}</div>`;
+      }, err => {
+        console.error("Admin live downline listener error:",err);
+        const el=document.getElementById("admLiveDownlineCounts");
+        if(el) el.textContent="Live downline counts unavailable; verify Admin read permission for users collection.";
+      });
+      document.getElementById("admLiveMemberSnapshot")?.scrollIntoView({behavior:"smooth",block:"nearest"});
+    } catch (err) {
+      notify(err.message || "Could not open live member editor.");
+    }
+  };
+
   window.adminPushMemberUpdate = async function(targetAuthUid, updates) {
     if (!window.__isVerifiedAdmin) return notify("Unauthorized: Admin session required.");
     if (!targetAuthUid) return notify("Enter the Member Auth UID or NFX Member UID.");
@@ -5481,6 +5611,7 @@
       if (identity && row) identity.innerHTML = `<div style="color:#34d399;font-weight:800;margin-bottom:5px;">Selected member</div><div><b>Username:</b> ${escapeAdminText(String(row.username || "Not set"))}</div><div><b>Email:</b> ${escapeAdminText(String(row.email || "Not set"))}</div><div><b>NFX Member UID:</b> ${escapeAdminText(String(row.uid || "Not set"))}</div><div style="opacity:.75;word-break:break-all;"><b>Account UID:</b> ${escapeAdminText(String(row.authUid || row.docId || authUid))}</div>`;
       const swipe = document.getElementById("admSwipeEnabled");
       if (swipe && row) swipe.value = String(row.swipeEnabled !== false);
+      if (row) window.loadAdminMemberLiveEdit?.(authUid);
     }
     notify(`Loaded Auth UID: ${authUid}`);
   };
