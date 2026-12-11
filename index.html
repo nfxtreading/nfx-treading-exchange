@@ -1290,6 +1290,7 @@
       <button class="nav-btn" data-view="referral" onclick="switchView('referral')">Referral</button>
       <button class="nav-btn" data-view="swap" onclick="switchView('swap')">Swap</button>
       <button class="nav-btn" data-view="nfts" onclick="switchView('nfts')">NFTs (80)</button>
+      <button class="nav-btn" data-view="myassets" onclick="switchView('myassets')">My Assets</button>
       <button class="nav-btn" data-view="transactions" onclick="switchView('transactions')">Transactions</button>
       <button class="nav-btn" data-view="profile" onclick="switchView('profile')">Profile</button>
       <button class="nav-btn hidden" id="navAdminBtn" data-view="admin" onclick="switchView('admin')">Admin Panel</button>
@@ -1700,6 +1701,21 @@
     </div>
   </section>
 
+  <!-- MY ASSETS VIEW: member-specific investments and NFT ownership details -->
+  <section id="view-myassets" class="hidden">
+    <div class="view-panel">
+      <div class="view-head"><div><div class="view-title">My Assets</div><div class="view-desc">Your approved investments, NFT purchases, lock schedule and recorded profit details</div></div><button class="btn btn-outline" type="button" onclick="renderMyAssets()">Refresh</button></div>
+      <div class="stats-row" id="myAssetsSummary"></div>
+      <div class="filter-pills" style="margin:12px 0;">
+        <button class="pill-btn active" id="myAssetsTabAll" onclick="setMyAssetsTab('all')">All Assets</button>
+        <button class="pill-btn" id="myAssetsTabInvest" onclick="setMyAssetsTab('invest')">Investments</button>
+        <button class="pill-btn" id="myAssetsTabNft" onclick="setMyAssetsTab('nft')">NFT Purchases</button>
+        <button class="pill-btn" id="myAssetsTabSwap" onclick="setMyAssetsTab('swap')">Swap History</button>
+      </div>
+      <div id="myAssetsList"></div>
+    </div>
+  </section>
+
   <!-- TRANSACTIONS VIEW -->
   <section id="view-transactions" class="hidden">
     <div class="view-panel">
@@ -1898,7 +1914,7 @@
       <div class="form-cols">
         <div class="stat-box"><div class="stat-lbl">Settlement Date (IST)</div><div class="stat-num" id="dailySettlementDate">—</div></div>
         <div class="stat-box"><div class="stat-lbl">Eligible Members</div><div class="stat-num" id="dailySettlementMembers">—</div></div>
-        <div class="stat-box"><div class="stat-lbl">Eligible Investments</div><div class="stat-num" id="dailySettlementInvestments">—</div></div>
+        <div class="stat-box"><div class="stat-lbl">Eligible Investments & NFTs</div><div class="stat-num" id="dailySettlementInvestments">—</div></div>
         <div class="stat-box"><div class="stat-lbl">Due Investment Days</div><div class="stat-num" id="dailySettlementDays">—</div></div>
         <div class="stat-box"><div class="stat-lbl">Daily Profit Total (USDT)</div><div class="stat-num" id="dailySettlementProfit">—</div></div>
         <div class="stat-box"><div class="stat-lbl">D1–D10 Commission (USDT)</div><div class="stat-num" id="dailySettlementCommission">—</div></div>
@@ -2125,11 +2141,20 @@
       </div>
     </div>
 
+    <div class="view-panel" style="margin-top:16px;" id="adminInvestmentBonusSettings">
+      <div class="view-head"><div><div class="view-title">Investment Plan &amp; Joining Bonus Settings (Master Admin)</div><div class="view-desc">প্রতিটি Plan-এর Daily Profit Rate এবং প্রতিটি Deposit Tier-এর Joining Bonus আলাদাভাবে Edit ও Save করুন। Save হলে Firebase realtime listener দিয়ে সব Member device-এ আপডেট হবে।</div></div></div>
+      <h4>Investment Plan Daily Profit</h4>
+      <div class="table-box"><table><thead><tr><th>Plan</th><th>Minimum (USDT)</th><th>Maximum (USDT)</th><th>Daily Profit (%)</th><th>Action</th></tr></thead><tbody id="adminInvestmentRatesBody"><tr><td colspan="5" class="empty-msg">Loading plan settings…</td></tr></tbody></table></div>
+      <h4 style="margin-top:16px;">Joining Bonus — First Approved Deposit</h4>
+      <div class="table-box"><table><thead><tr><th>Deposit Tier Minimum</th><th>Deposit Tier Maximum</th><th>Bonus Pool (USDT)</th><th>Action</th></tr></thead><tbody id="adminJoiningBonusBody"><tr><td colspan="4" class="empty-msg">Loading joining bonus settings…</td></tr></tbody></table></div>
+      <div class="view-desc" style="margin-top:8px;">প্রথম Approved Deposit-এর সময় যোগ্য Tier অনুযায়ী Downline D1–D10-এ Joining Bonus বণ্টন হবে। D1–D10-এর হার/বিশেষ Top Tier payout বর্তমান NFX Referral নিয়ম অনুসরণ করবে।</div>
+    </div>
+
     <div class="view-panel" style="margin-top:16px;" id="adminNotificationConsole">
       <div class="view-head"><div><div class="view-title">Notification Console (Master Admin)</div><div class="view-desc">Send a Bell notification, a login-screen notice, or a permanent notice to one Member UID. Members do not have read/unread status.</div></div></div>
       <div class="form-cols">
         <div class="field"><label>Notification Title</label><input id="admNoticeTitle" maxlength="90" placeholder="Enter notification title" /></div>
-        <div class="field"><label>Display Type</label><select id="admNoticeType"><option value="bell">Member Bell</option><option value="login">Login Screen Notice</option><option value="uid">Permanent UID-Specific Notice</option></select></div>
+        <div class="field"><label>Display Type</label><select id="admNoticeType"><option value="bell">Member Bell Only</option><option value="login">Screen Notice Only</option><option value="uid">UID-Specific Bell Notice</option></select></div>
         <div class="field"><label>Target Member UID (UID-specific only)</label><input id="admNoticeUid" placeholder="NFX-123456" /></div>
         <div class="field"><label>Background Color</label><input id="admNoticeColor" type="color" value="#25101b" /></div>
         <div class="field" style="grid-column:1/-1;"><label>Description</label><textarea id="admNoticeDescription" rows="3" maxlength="1200" placeholder="Write your notification details"></textarea></div>
@@ -2580,7 +2605,7 @@
       return;
     }
     appState.activeView = viewName;
-    const allViews = ["home", "markets", "trading", "plans", "wallet", "swap", "nfts", "referral", "transactions", "profile", "admin"];
+    const allViews = ["home", "markets", "trading", "plans", "wallet", "swap", "nfts", "myassets", "referral", "transactions", "profile", "admin"];
     for (const v of allViews) {
       const el = document.getElementById("view-" + v);
       if (el) el.classList.toggle("hidden", v !== viewName);
@@ -2591,6 +2616,7 @@
     if (viewName === "referral" && window.loadMemberTeam) window.loadMemberTeam();
     if (viewName === "markets") renderMarketsTable();
     if (viewName === "nfts") renderAllNfts();
+    if (viewName === "myassets") renderMyAssets();
     if (viewName === "transactions") renderTxTable();
     if (viewName === "profile") renderProfilePanel();
     if (viewName === "admin") { populateAdminNftSelector(); if (window.adminSearchDepositRequests) window.adminSearchDepositRequests(); if (window.adminSearchWithdrawalRequests) window.adminSearchWithdrawalRequests(); }
@@ -3071,16 +3097,50 @@
     tb.innerHTML = appState.swapHistory.map(s => `<tr><td>${s.time}</td><td>${s.from}</td><td>${s.to}</td><td>${s.amt}</td><td>${s.recv}</td><td>${s.status}</td></tr>`).join("");
   }
 
+  let myAssetsCurrentTab = "all";
+  window.setMyAssetsTab = function(tab){
+    myAssetsCurrentTab = ["all","invest","nft","swap"].includes(tab) ? tab : "all";
+    ["all","invest","nft","swap"].forEach(k=>{const b=document.getElementById("myAssetsTab"+({all:"All",invest:"Invest",nft:"Nft",swap:"Swap"}[k]));if(b)b.classList.toggle("active",k===myAssetsCurrentTab);});
+    renderMyAssets();
+  };
+  function assetDate(value, fallbackMs){
+    const d = value ? new Date(value) : (fallbackMs ? new Date(Number(fallbackMs)) : null);
+    return d && Number.isFinite(d.getTime()) ? d : null;
+  }
+  function assetDateText(d){return d ? d.toLocaleString() : "—";}
+  function assetDaysSince(d, now=Date.now()){return d ? Math.max(0,Math.floor((now-d.getTime())/86400000)) : 0;}
+  function renderMyAssets(){
+    const host=document.getElementById("myAssetsList"), summary=document.getElementById("myAssetsSummary");
+    if(!host||!summary)return;
+    const investments=Array.isArray(appState.user.investments)?appState.user.investments:[];
+    const nfts=Array.isArray(appState.ownedNfts)?appState.ownedNfts:[];
+    const swaps=Array.isArray(appState.swapHistory)?appState.swapHistory:[];
+    const now=Date.now();
+    const totalInvested=investments.reduce((a,x)=>a+Number(x.amount||0),0)+nfts.reduce((a,x)=>a+Number(x.price||0),0);
+    const dailyYield=investments.reduce((a,x)=>a+(Number(x.amount||0)*Number(x.dailyRate||0)/100),0)+nfts.reduce((a,x)=>a+Number(x.dailyProfit??(Number(x.price||0)*Number(x.rate||0)/100)),0);
+    const recordedProfit=investments.reduce((a,x)=>a+Number(x.totalProfitEarned??x.profitEarned??(Number(x.amount||0)*Number(x.dailyRate||0)/100*Math.max(0,Number(x.settledDays||0)))),0)+nfts.reduce((a,x)=>a+Number(x.totalProfitEarned??x.profitEarned??x.creditedProfit??0),0);
+    summary.innerHTML=`<div class="stat-box"><div class="stat-lbl">Total Invested / Purchased</div><div class="stat-num">${totalInvested.toFixed(2)} USDT</div></div><div class="stat-box"><div class="stat-lbl">Combined Daily Yield</div><div class="stat-num pos">${dailyYield.toFixed(4)} USDT</div></div><div class="stat-box"><div class="stat-lbl">Recorded Profit</div><div class="stat-num pos">${recordedProfit.toFixed(4)} USDT</div></div><div class="stat-box"><div class="stat-lbl">Investments / NFTs</div><div class="stat-num">${investments.length} / ${nfts.length}</div></div>`;
+    const cards=[];
+    if(myAssetsCurrentTab==="all"||myAssetsCurrentTab==="invest") investments.forEach((x,i)=>{
+      const start=assetDate(x.approvedAt||x.createdAt,x.approvedAtMs||x.createdAtMs), unlock=assetDate(x.unlockAt,x.unlockAtMs), elapsed=assetDaysSince(start,now), lockDays=Math.max(0,Number(x.days|| (unlock&&start?Math.round((unlock-start)/86400000):0))), completed=Math.min(lockDays,elapsed), remaining=Math.max(0,lockDays-completed), daily=Number(x.amount||0)*Number(x.dailyRate||0)/100, credited=Number(x.totalProfitEarned??x.profitEarned??(daily*Math.max(0,Number(x.settledDays||0))));
+      const status=String(x.status||"Pending");
+      cards.push(`<article class="view-panel" style="margin:12px 0;border:1px solid rgba(251,191,36,.28);"><div class="view-head"><div><div class="view-title">Investment · ${escapeAdminText(x.id||`INV-${i+1}`)}</div><div class="view-desc">${escapeAdminText(x.planName||x.plan||"NFX Investment Plan")}</div></div><span class="bound-chain-tag">${escapeAdminText(status)}</span></div><div class="stats-row"><div class="stat-box"><div class="stat-lbl">Invested Amount</div><div class="stat-num">${Number(x.amount||0).toFixed(2)} USDT</div></div><div class="stat-box"><div class="stat-lbl">Daily Profit Rate</div><div class="stat-num">${Number(x.dailyRate||0)}%</div></div><div class="stat-box"><div class="stat-lbl">Daily Profit</div><div class="stat-num pos">${daily.toFixed(4)} USDT</div></div><div class="stat-box"><div class="stat-lbl">Profit Credited (settled)</div><div class="stat-num pos">${credited.toFixed(4)} USDT</div></div></div><div class="table-box"><table><tbody><tr><th>Investment Date</th><td>${assetDateText(start)}</td><th>Days Since Invested</th><td>${elapsed} days</td></tr><tr><th>Lock Period</th><td>${lockDays} days</td><th>Lock Completed</th><td>${completed} days</td></tr><tr><th>Remaining Lock</th><td>${remaining} days</td><th>Unlock Date</th><td>${assetDateText(unlock)}</td></tr><tr><th>Settled Profit Days</th><td>${Math.max(0,Number(x.settledDays||0))} days</td><th>Pending Accrual Estimate</th><td>${(daily*Math.max(0,Math.min(lockDays,elapsed)-Number(x.settledDays||0))).toFixed(4)} USDT</td></tr></tbody></table></div></article>`);
+    });
+    if(myAssetsCurrentTab==="all"||myAssetsCurrentTab==="nft") nfts.forEach((x,i)=>{
+      const start=assetDate(x.approvedAt||x.time||x.purchaseDate,x.approvedAtMs||x.createdAtMs), unlock=assetDate(x.unlockAt,x.unlockAtMs), elapsed=assetDaysSince(start,now), lockDays=Math.max(0,Number(x.lockDays||30)), completed=Math.min(lockDays,elapsed), remaining=Math.max(0,lockDays-completed), daily=Number(x.dailyProfit??(Number(x.price||0)*Number(x.rate||0)/100)), credited=Number(x.totalProfitEarned??x.profitEarned??x.creditedProfit??0);
+      cards.push(`<article class="view-panel" style="margin:12px 0;border:1px solid rgba(251,191,36,.28);"><div class="view-head"><div><div class="view-title">NFT Purchase · ${escapeAdminText(x.id||x.purchaseId||`NFT-${i+1}`)}</div><div class="view-desc">${escapeAdminText(x.name||"NFX NFT Collectible")} · Category ${escapeAdminText(x.category||"—")}</div></div><span class="bound-chain-tag">${escapeAdminText(x.status||"Owned")}</span></div><div style="display:flex;gap:14px;align-items:center;flex-wrap:wrap;margin-bottom:12px;">${x.img?`<img src="${escapeAdminText(x.img)}" alt="NFT" style="width:92px;height:92px;object-fit:cover;border-radius:10px;border:1px solid rgba(255,255,255,.16);">`:""}<div><div class="stat-lbl">Purchase Amount</div><div class="stat-num">${Number(x.price||0).toFixed(2)} USDT</div><div class="view-desc">Daily Yield Rate: ${Number(x.rate||0)}% · Daily Profit: ${daily.toFixed(4)} USDT</div></div></div><div class="stats-row"><div class="stat-box"><div class="stat-lbl">Profit Credited (recorded)</div><div class="stat-num pos">${credited.toFixed(4)} USDT</div></div><div class="stat-box"><div class="stat-lbl">Purchase Age</div><div class="stat-num">${elapsed} days</div></div><div class="stat-box"><div class="stat-lbl">Lock Remaining</div><div class="stat-num">${remaining} days</div></div></div><div class="table-box"><table><tbody><tr><th>Purchase Date</th><td>${assetDateText(start)}</td><th>Lock Period</th><td>${lockDays} days</td></tr><tr><th>Completed</th><td>${completed} days</td><th>Unlock Date</th><td>${assetDateText(unlock)}</td></tr><tr><th>Daily Profit</th><td>${daily.toFixed(4)} USDT</td><th>Recorded Profit</th><td>${credited.toFixed(4)} USDT</td></tr></tbody></table></div><div class="view-desc" style="margin-top:8px;">NFT profit is shown as credited only when a profit amount is present in the member record. Daily yield is the configured rate, not proof of a wallet credit.</div></article>`);
+    });
+    if(myAssetsCurrentTab==="all"||myAssetsCurrentTab==="swap") swaps.forEach((x,i)=>{
+      cards.push(`<article class="view-panel" style="margin:12px 0;"><div class="view-head"><div><div class="view-title">Swap · ${escapeAdminText(x.id||x.swapId||`SWAP-${i+1}`)}</div><div class="view-desc">${escapeAdminText(x.status||"Completed")}</div></div></div><div class="stats-row"><div class="stat-box"><div class="stat-lbl">From</div><div class="stat-num">${escapeAdminText(x.from||x.fromSym||"—")} ${escapeAdminText(x.amt??x.amount??"")}</div></div><div class="stat-box"><div class="stat-lbl">To / Received</div><div class="stat-num">${escapeAdminText(x.to||x.toSym||"—")} ${escapeAdminText(x.recv??x.received??"")}</div></div><div class="stat-box"><div class="stat-lbl">Swap Date</div><div class="stat-num" style="font-size:13px">${escapeAdminText(x.time||x.approvedAt||"—")}</div></div></div></article>`);
+    });
+    host.innerHTML=cards.length?cards.join(""):`<div class="empty-msg">No ${myAssetsCurrentTab==="invest"?"approved investments":myAssetsCurrentTab==="nft"?"approved NFT purchases":myAssetsCurrentTab==="swap"?"swap records":"assets or transactions"} found for this account yet.</div>`;
+  }
+
   function renderPlansTable() {
-    const rows = [
-      { min: 50, max: 100, rate: "1.5%" },
-      { min: 100, max: 300, rate: "1.8%" },
-      { min: 300, max: 500, rate: "2.0%" },
-      { min: 500, max: 800, rate: "2.5%" },
-      { min: 800, max: 1400, rate: "3.0%" },
-      { min: 1400, max: 2000, rate: "3.5%" },
-      { min: 2000, max: 3500, rate: "4.0%" }
-    ];
+    const rows = (window.__nfxInvestmentRanges || [
+      { min: 50, max: 100, rate: 1.5 }, { min: 100, max: 300, rate: 1.8 }, { min: 300, max: 500, rate: 2.0 },
+      { min: 500, max: 800, rate: 2.5 }, { min: 800, max: 1400, rate: 3.0 }, { min: 1400, max: 2000, rate: 3.5 }, { min: 2000, max: 3500, rate: 4.0 }
+    ]);
     const body = document.getElementById("plansTableBody");
     if (!body) return;
     body.innerHTML = rows.map((r, i) => `
@@ -3088,7 +3148,7 @@
         <td><strong>Investment</strong></td>
         <td>$${r.min.toLocaleString()} – $${r.max.toLocaleString()}</td>
         <td><input type="number" id="planAmount_${i}" min="${r.min}" max="${r.max}" step="0.01" value="${r.min}" aria-label="Investment amount ${r.min} to ${r.max} USDT" style="width:125px;max-width:100%;background:var(--bg-input);color:#fff;border:1px solid rgba(255,255,255,.18);border-radius:7px;padding:8px;" /></td>
-        <td class="pos"><strong>${r.rate} Daily</strong></td>
+        <td class="pos"><strong>${Number(r.rate).toFixed(2)}% Daily</strong></td>
         <td><button class="btn btn-crimson" onclick="investPlan(${i})">Invest Now</button></td>
       </tr>
     `).join("");
@@ -3365,15 +3425,43 @@
     catch(err){notify(err.message||"Could not save NFX logo. Check platformSettings write permission.");}
   };
   window.saveAdminTokenSettings = async function(){
-    if(!window.__isVerifiedAdmin)return notify("Master Admin login required.");
-    appState.token.name=document.getElementById("inTokName").value.trim()||"NFX Token";
-    appState.token.symbol=document.getElementById("inTokSym").value.trim()||"NFX";
-    appState.token.startPrice=Number(document.getElementById("inStartPrice").value)||0;
-    appState.token.price=Number(document.getElementById("inCurrPrice").value)||0;
-    window.__nfxFallbackBasePrice=appState.token.price||appState.token.startPrice||5;
-    syncDashboard();
-    try{await setDoc(doc(db,"platformSettings","nfxSettings"),{tokenName:appState.token.name,tokenSymbol:appState.token.symbol,startPrice:appState.token.startPrice,currentPrice:appState.token.price,updatedAt:serverTimestamp()},{merge:true});notify("NFX token settings saved and broadcast to all member devices.");}
-    catch(err){notify(err.message||"Could not save NFX token settings. Check Firestore rules.");}
+    if(!window.__isVerifiedAdmin || !auth.currentUser)return notify("Master Admin Firebase session required. Please sign in again.");
+    const name=document.getElementById("inTokName")?.value.trim()||"NFX Token";
+    const symbol=document.getElementById("inTokSym")?.value.trim()||"NFX";
+    const startPrice=Number(document.getElementById("inStartPrice")?.value);
+    const currentPrice=Number(document.getElementById("inCurrPrice")?.value);
+    if(!Number.isFinite(startPrice)||startPrice<=0||!Number.isFinite(currentPrice)||currentPrice<=0)return notify("Enter valid positive Start Price and Current Price.");
+    const btn=[...document.querySelectorAll('button')].find(b=>b.getAttribute('onclick')==='saveAdminTokenSettings()');
+    if(btn){btn.disabled=true;btn.dataset.oldText=btn.textContent;btn.textContent='Saving…';}
+    try{
+      // Keep the configured movement schedule consistent with a manual current-price edit.
+      // A running schedule restarts its 24h interpolation from the newly saved price;
+      // a stopped/paused schedule must not restore an older base price on the next snapshot.
+      let movementPatch;
+      if(nfxMovementConfig && isNfxMovementRunning(nfxMovementConfig)){
+        const old=nfxMovementConfig;
+        movementPatch={...old,startPrice:currentPrice,startAt:Date.now(),durationMs:Math.max(1000,Number(old.durationMs)||Number(old.durationHours||24)*3600000),running:true,status:"Running"};
+      }else if(nfxMovementConfig && String(nfxMovementConfig.status||"").toLowerCase()==="paused"){
+        movementPatch={...nfxMovementConfig,startPrice:currentPrice,pausedPrice:currentPrice,targetPrice:currentPrice,running:false,status:"Paused"};
+      }else{
+        movementPatch={...(nfxMovementConfig||{}),startPrice:currentPrice,targetPrice:currentPrice,running:false,status:"Stopped"};
+      }
+      // Persist first. Only update this browser after Firestore confirms the write.
+      await setDoc(doc(db,"platformSettings","nfxSettings"),{tokenName:name,tokenSymbol:symbol,startPrice,currentPrice,nfxAutoPrice:movementPatch,updatedAt:serverTimestamp(),lastUpdatedBy:auth.currentUser.uid},{merge:true});
+      nfxMovementConfig=movementPatch;
+      appState.token.name=name;appState.token.symbol=symbol;appState.token.startPrice=startPrice;appState.token.price=currentPrice;
+      window.__nfxFallbackBasePrice=currentPrice||startPrice;
+      window.__applyNfxAutoPriceSnapshot?.(movementPatch);
+      if(isNfxMovementRunning(movementPatch)&&window.__isVerifiedAdmin&&!nfxMovementTimer){nfxMovementTimer=setInterval(nfxMovementTick,15000);}
+      syncDashboard();window.updateNfxMarketPrice?.(currentPrice);paintNfxPriceChart();
+      notify("NFX token settings saved in Firestore. Live price schedule and member devices have been updated.");
+    }catch(err){
+      console.error("NFX token settings Firestore write failed:",err);
+      const msg=String(err?.code||"").includes("permission-denied")||String(err?.message||"").toLowerCase().includes("permission")
+        ? "Firestore permission denied. Verify that this signed-in Admin UID has admins/{UID} with role='admin' and platformSettings write permission. No local-only change was applied."
+        : (err.message||"Could not save NFX token settings. No local-only change was applied.");
+      notify(msg);
+    }finally{if(btn){btn.disabled=false;btn.textContent=btn.dataset.oldText||'Save Token Settings';delete btn.dataset.oldText;}}
   };
   window.saveAdminMarketSettings = async function(){
     appState.token.change24h=document.getElementById("inChg24").value.trim()||"0%";
@@ -4006,7 +4094,7 @@
     catch (fallbackPersistenceError) { console.warn("Account system local persistence unavailable:", fallbackPersistenceError); }
   }
   const db = getFirestore(app);
-  const investmentRanges = [
+  let investmentRanges = [
     { min: 50, max: 100, rate: 1.5 },
     { min: 100, max: 300, rate: 1.8 },
     { min: 300, max: 500, rate: 2.0 },
@@ -4160,6 +4248,7 @@
     if (!auth.currentUser || !latestUserDocForProfit) return;
     appState.user.dailyProfit = calculateVisibleDailyProfit(latestUserDocForProfit);
     if (typeof renderWalletPanel === "function") renderWalletPanel();
+    if (typeof renderMyAssets === "function" && appState.activeView === "myassets") renderMyAssets();
   }, 60000);
 
   // Spark-plan client-side projection: calculate accrued daily profit for display only.
@@ -4210,6 +4299,7 @@
     if (typeof renderActiveInvestments === "function") renderActiveInvestments();
     if (typeof renderSwapHistoryTable === "function") renderSwapHistoryTable();
     if (typeof renderAllNfts === "function") renderAllNfts();
+    if (typeof renderMyAssets === "function") renderMyAssets();
     if (window.renderNfxNotifications) window.renderNfxNotifications(cachedPlatformNotifications);
 
     const refCodeEl = document.getElementById("refCodeText");
@@ -4406,7 +4496,8 @@
   }
   function showLatestRefreshNotice(visible){
     if (!notificationAuthReady || refreshNoticeDisplayed || !Array.isArray(visible) || !visible.length) return;
-    const latest = visible.slice().sort((a,b)=>Number(b.createdAt||0)-Number(a.createdAt||0))[0];
+    const screenItems=visible.filter(n=>n.type==="login" || n.type==="screen");
+    const latest = screenItems.slice().sort((a,b)=>Number(b.createdAt||0)-Number(a.createdAt||0))[0];
     if (!latest || !latest.title) return;
     refreshNoticeDisplayed = true;
     const overlay = document.createElement("div");
@@ -4427,18 +4518,15 @@
     const visible=visibleMemberNotices(cachedPlatformNotifications);
     showLatestRefreshNotice(visible);
     const bellCount=document.getElementById("memberNotificationCount");
-    if(bellCount) bellCount.textContent=String(visible.filter(n=>n.type!=="login").length);
+    if(bellCount) bellCount.textContent=String(visible.filter(n=>n.type==="bell"||n.type==="uid").length);
     const listEl=document.getElementById("memberNotificationsList");
     if(listEl){
       const bellItems=visible.filter(n=>n.type==="bell"||n.type==="uid");
       listEl.innerHTML=bellItems.length?bellItems.slice().reverse().map(n=>`<div class="stat-box" style="margin-bottom:10px;background:${safeNoticeText(n.color||"#25101b")};"><div style="font-weight:900;color:#fff;">${safeNoticeText(n.title)}</div><div style="font-size:12px;color:#f3f4f6;margin-top:6px;white-space:pre-wrap;">${safeNoticeText(n.description)}</div>${n.image?`<img src="${n.image}" alt="Notification image" style="display:block;max-width:100%;max-height:220px;object-fit:contain;margin-top:10px;border-radius:8px;" />`:""}</div>`).join(""):`<div class="empty-msg">No notifications.</div>`;
     }
     const loginEl=document.getElementById("memberNotificationLoginNotice");
-    if(loginEl){
-      const loginItems=visible.filter(n=>n.type==="login");
-      loginEl.style.display=loginItems.length?"block":"none";
-      loginEl.innerHTML=loginItems.slice().reverse().map(n=>`<div class="stat-box" style="margin-bottom:8px;background:${safeNoticeText(n.color||"#25101b")};"><strong>${safeNoticeText(n.title)}</strong><div style="font-size:12px;margin-top:5px;white-space:pre-wrap;">${safeNoticeText(n.description)}</div>${n.image?`<img src="${n.image}" alt="Notice image" style="display:block;max-width:100%;max-height:150px;object-fit:contain;margin-top:8px;border-radius:8px;" />`:""}</div>`).join("");
-    }
+    if(loginEl){ loginEl.style.display="none"; loginEl.innerHTML=""; } // Screen notices are shown only in the dedicated screen overlay, never in the Bell list.
+
     const adminBody=document.getElementById("adminNotificationsBody");
     if(adminBody){
       adminBody.innerHTML=cachedPlatformNotifications.length?cachedPlatformNotifications.slice().reverse().map(n=>`<tr><td>${safeNoticeText(n.title)}</td><td>${safeNoticeText(n.type)}</td><td>${safeNoticeText(n.targetUid||"All")}</td><td>${n.createdAt?new Date(n.createdAt).toLocaleString():"—"}</td><td><button class="btn btn-crimson" onclick="deleteAdminNotification('${safeNoticeText(n.id)}')">Delete</button></td></tr>`).join(""):`<tr><td colspan="5" class="empty-msg">No notifications published.</td></tr>`;
@@ -4449,8 +4537,7 @@
     try{
       const file=event.target.files?.[0]; if(!file)return;
       if(!file.type.startsWith("image/")) throw new Error("Select a valid image.");
-      const data=await adminImageDataUrl(file,360);
-      if(data.length>30000) throw new Error("Image is too large after compression. Choose a smaller image.");
+      const data=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onerror=()=>reject(new Error("Could not read notification image."));reader.onload=ev=>{const img=new Image();img.onerror=()=>reject(new Error("Invalid notification image."));img.onload=()=>{const maxSide=520,scale=Math.min(1,maxSide/Math.max(img.width,img.height));const c=document.createElement("canvas");c.width=Math.max(1,Math.round(img.width*scale));c.height=Math.max(1,Math.round(img.height*scale));c.getContext("2d").drawImage(img,0,0,c.width,c.height);let out=c.toDataURL("image/jpeg",0.68);if(out.length>65000)out=c.toDataURL("image/jpeg",0.48);if(out.length>85000)return reject(new Error("ছবিটি খুব বড়। ছোট ছবি বা কম resolution-এর ছবি দিন।"));resolve(out);};img.src=ev.target.result;};reader.readAsDataURL(file);});
       adminNoticeImageData=data;
       const img=document.getElementById("admNoticeImagePreview"); if(img){img.src=data;img.style.display="block";}
     }catch(e){notify(e.message||"Notification image upload failed.");}
@@ -4461,6 +4548,31 @@
     const img=document.getElementById("admNoticeImagePreview");if(img){img.src="";img.style.display="none";}
     adminNoticeImageData="";
   };
+  const NFX_DEFAULT_INVESTMENT_RANGES=[{min:50,max:100,rate:1.5},{min:100,max:300,rate:1.8},{min:300,max:500,rate:2.0},{min:500,max:800,rate:2.5},{min:800,max:1400,rate:3.0},{min:1400,max:2000,rate:3.5},{min:2000,max:3500,rate:4.0}];
+  const NFX_DEFAULT_JOINING_TIERS=[{min:100,max:200,bonus:10},{min:200,max:400,bonus:15},{min:400,max:700,bonus:20},{min:700,max:1200,bonus:30},{min:1200,max:2500,bonus:100}];
+  window.__nfxInvestmentRanges=window.__nfxInvestmentRanges||NFX_DEFAULT_INVESTMENT_RANGES.map(x=>({...x}));
+  window.__nfxJoiningBonusTiers=window.__nfxJoiningBonusTiers||NFX_DEFAULT_JOINING_TIERS.map(x=>({...x}));
+  window.renderNfxAdminPlanSettings=function(){
+    const plans=document.getElementById("adminInvestmentRatesBody"), bonuses=document.getElementById("adminJoiningBonusBody");
+    if(plans)plans.innerHTML=window.__nfxInvestmentRanges.map((r,i)=>`<tr><td>Plan ${i+1}</td><td><input type="number" id="admPlanMin_${i}" min="0" step="0.01" value="${Number(r.min)}" style="width:100px"></td><td><input type="number" id="admPlanMax_${i}" min="0" step="0.01" value="${Number(r.max)}" style="width:100px"></td><td><input type="number" id="admPlanRate_${i}" min="0" max="100" step="0.01" value="${Number(r.rate)}" style="width:100px"></td><td><button class="btn btn-gold" onclick="saveNfxInvestmentPlanRow(${i})">Save Plan ${i+1}</button></td></tr>`).join("");
+    if(bonuses)bonuses.innerHTML=window.__nfxJoiningBonusTiers.map((r,i)=>`<tr><td><input type="number" id="admBonusMin_${i}" min="0" step="0.01" value="${Number(r.min)}" style="width:110px"></td><td><input type="number" id="admBonusMax_${i}" min="0" step="0.01" value="${Number(r.max)}" style="width:110px"></td><td><input type="number" id="admBonusValue_${i}" min="0" step="0.01" value="${Number(r.bonus)}" style="width:110px"></td><td><button class="btn btn-gold" onclick="saveNfxJoiningBonusRow(${i})">Save Tier ${i+1}</button></td></tr>`).join("");
+  };
+  window.saveNfxInvestmentPlanRow=async function(i){
+    if(!window.__isVerifiedAdmin)return notify("Master Admin login required.");
+    const row={min:Number(document.getElementById(`admPlanMin_${i}`)?.value),max:Number(document.getElementById(`admPlanMax_${i}`)?.value),rate:Number(document.getElementById(`admPlanRate_${i}`)?.value)};
+    if(![row.min,row.max,row.rate].every(Number.isFinite)||row.min<=0||row.max<=row.min||row.rate<0||row.rate>100)return notify("Enter valid Plan range and Daily Profit rate.");
+    const next=window.__nfxInvestmentRanges.map(x=>({...x}));next[i]=row;investmentRanges=next.map(x=>({...x}));
+    try{await setDoc(doc(db,"platformSettings","global"),{investmentRanges:next,updatedAt:serverTimestamp()},{merge:true});window.__nfxInvestmentRanges=next;notify(`Investment Plan ${i+1} saved and synced to all members.`);}catch(e){notify(e.message||"Could not save investment plan.");}
+  };
+  window.saveNfxJoiningBonusRow=async function(i){
+    if(!window.__isVerifiedAdmin)return notify("Master Admin login required.");
+    const row={min:Number(document.getElementById(`admBonusMin_${i}`)?.value),max:Number(document.getElementById(`admBonusMax_${i}`)?.value),bonus:Number(document.getElementById(`admBonusValue_${i}`)?.value)};
+    if(![row.min,row.max,row.bonus].every(Number.isFinite)||row.min<=0||row.max<=row.min||row.bonus<0)return notify("Enter valid Joining Bonus tier values.");
+    const next=window.__nfxJoiningBonusTiers.map(x=>({...x}));next[i]=row;
+    try{await setDoc(doc(db,"platformSettings","global"),{joiningBonusTiers:next,updatedAt:serverTimestamp()},{merge:true});window.__nfxJoiningBonusTiers=next;window.renderNfxJoiningBonusTable?.();notify(`Joining Bonus Tier ${i+1} saved and synced to all members.`);}catch(e){notify(e.message||"Could not save joining bonus tier.");}
+  };
+  window.renderNfxJoiningBonusTable=function(){const body=document.querySelector("#view-referral .form-cols .table-box:nth-child(2) tbody");if(!body)return;body.innerHTML=window.__nfxJoiningBonusTiers.map(t=>`<tr><td>${Number(t.min).toLocaleString()} – ${Number(t.max).toLocaleString()} USDT</td><td>${Number(t.bonus).toFixed(2)} USDT</td></tr>`).join("");};
+
   window.saveAdminNotification=async function(){
     if(!window.__isVerifiedAdmin)return notify("Master Admin login required.");
     const title=document.getElementById("admNoticeTitle")?.value.trim()||"";
@@ -4504,6 +4616,8 @@
       if (!snap.exists()) return;
       const cfg = snap.data();
       window.__legacyNfxSettings = cfg;
+      if (Array.isArray(cfg.investmentRanges) && cfg.investmentRanges.length) { investmentRanges=cfg.investmentRanges.map(x=>({min:Number(x.min),max:Number(x.max),rate:Number(x.rate)})); window.__nfxInvestmentRanges=investmentRanges.map(x=>({...x})); if(typeof renderPlansTable==="function")renderPlansTable(); if(typeof window.renderNfxAdminPlanSettings==="function")window.renderNfxAdminPlanSettings(); }
+      if (Array.isArray(cfg.joiningBonusTiers) && cfg.joiningBonusTiers.length) { window.__nfxJoiningBonusTiers=cfg.joiningBonusTiers.map(x=>({min:Number(x.min),max:Number(x.max),bonus:Number(x.bonus)})); window.renderNfxJoiningBonusTable?.(); window.renderNfxAdminPlanSettings?.(); }
       if (Array.isArray(cfg.notifications)) window.renderNfxNotifications?.(cfg.notifications);
       if (!window.__nfxSettingsHasPriceConfig) {
         if (cfg.tokenName) appState.token.name = cfg.tokenName;
@@ -4608,7 +4722,7 @@
         window.__applyNfxAutoPriceSnapshot?.(a);if(isNfxMovementRunning(a)&&window.__isVerifiedAdmin&&!nfxMovementTimer){nfxMovementTimer=setInterval(nfxMovementTick,15000);nfxMovementTick();}
       }else{window.__nfxFallbackBasePrice=Number(cfg.currentPrice)||Number(cfg.startPrice)||Number(appState.token.startPrice)||5;window.__applyNfxAutoPriceSnapshot?.(null);}
       syncDashboard();window.updateNfxMarketPrice?.(Number(appState.token.price)||Number(cfg.currentPrice)||5);paintNfxPriceChart();
-    },(err)=>console.error("NFX settings listener error:",err));
+    },(err)=>{console.error("NFX settings listener error:",err);if(window.__isVerifiedAdmin)notify("NFX live-sync listener error: "+(err?.message||"Firestore read failed"));});
   }
 
   window.toggleRegisterPassword = function(id, button) {
@@ -4620,16 +4734,29 @@
   };
 
   window.copyRegisterTotpSecret = async function() {
-    const key = appState.user.totpSecret || localStorage.getItem("nfx_pending_totp_secret") || "";
+    const displayed=document.getElementById("regTotpKeyDisplay")?.textContent?.trim()||"";
+    const key = displayed || appState.user.totpSecret || localStorage.getItem("nfx_pending_totp_secret") || "";
     if (!key) return notify("Authenticator setup key is not available.");
+    let copied=false;
     try {
-      await navigator.clipboard.writeText(key);
-      notify("Authenticator setup key copied.");
-    } catch (e) {
-      const field = document.createElement("textarea");
-      field.value = key; document.body.appendChild(field); field.select();
-      const ok = document.execCommand("copy"); field.remove();
-      notify(ok ? "Authenticator setup key copied." : "Copy failed. Please select and copy the setup key.");
+      if (navigator.clipboard?.writeText && window.isSecureContext) {
+        await navigator.clipboard.writeText(key);
+        copied=true;
+      }
+    } catch (_) {}
+    if (!copied) {
+      const field=document.createElement("textarea");
+      field.value=key;field.setAttribute("readonly","");
+      field.style.position="fixed";field.style.opacity="0";field.style.left="-9999px";
+      document.body.appendChild(field);field.focus();field.select();field.setSelectionRange(0,field.value.length);
+      try { copied=document.execCommand("copy"); } catch (_) { copied=false; }
+      field.remove();
+    }
+    if(copied) notify("Authenticator setup key copied. Paste it into Google Authenticator.");
+    else {
+      const display=document.getElementById("regTotpKeyDisplay");
+      if(display){const range=document.createRange();range.selectNodeContents(display);const selection=window.getSelection();selection.removeAllRanges();selection.addRange(range);}
+      notify("Automatic copy was blocked. The setup key is selected; tap Copy from your browser if shown, or press and hold the key to copy.");
     }
   };
 
@@ -4937,30 +5064,41 @@
     return `${values.year}-${values.month}-${values.day}`;
   }
   function nfxSettlementSafeId(value) { return String(value || '').replace(/[^a-zA-Z0-9_-]/g,'_').slice(0,120) || 'item'; }
-  function nfxInvestmentDue(item, now) {
-    if (!item || !['Locked','Unlocked'].includes(item.status)) return {days:0,amount:0};
-    const amount=Number(item.amount||0), rate=Number(item.dailyRate||0);
-    const start=Number(item.approvedAtMs || (item.approvedAt ? Date.parse(item.approvedAt) : 0) || item.createdAtMs || (item.createdAt ? Date.parse(item.createdAt) : 0));
+  // Eligibility is based on IST calendar dates, not rolling 24-hour periods.
+  // An asset approved at any time on an IST date becomes eligible after the next IST midnight.
+  function nfxIstDayNumber(timestamp) {
+    const date=nfxSettlementDateIST(new Date(timestamp));
+    return Math.floor(Date.parse(`${date}T00:00:00Z`)/86400000);
+  }
+  function nfxAssetDue(item, now, kind='investment') {
+    const allowed=kind==='nft' ? ['Owned','Locked','Unlocked'] : ['Locked','Unlocked'];
+    if (!item || !allowed.includes(item.status)) return {days:0,amount:0};
+    const start=Number(item.approvedAtMs || (item.approvedAt ? Date.parse(item.approvedAt) : 0) || item.createdAtMs || (item.createdAt ? Date.parse(item.createdAt) : 0) || (item.time ? Date.parse(item.time) : 0));
+    if (!(start>0) || now<start) return {days:0,amount:0};
     const unlock=Number(item.unlockAtMs||0);
-    if (!(amount>0 && rate>0 && start>0) || now<start) return {days:0,amount:0};
-    const duration=Math.max(0,Number(item.days||0) || (unlock>start ? Math.floor((unlock-start)/86400000) : 0));
-    const elapsed=Math.max(0,Math.floor((now-start)/86400000));
-    const eligible=duration>0 ? Math.min(duration,elapsed) : (unlock>start ? Math.min(Math.floor((unlock-start)/86400000),elapsed) : elapsed);
+    const duration=Math.max(0,Number(kind==='nft' ? item.lockDays : item.days)||0) || (unlock>start ? Math.max(0,Math.round((unlock-start)/86400000)) : 0);
+    const elapsed=Math.max(0,nfxIstDayNumber(now)-nfxIstDayNumber(start));
+    const eligible=duration>0 ? Math.min(duration,elapsed) : elapsed;
     const already=Math.max(0,Math.floor(Number(item.settledDays||0)));
     const days=Math.max(0,eligible-already);
-    return {days,amount:nfxRoundMoney(amount*rate/100*days)};
+    const daily=kind==='nft' ? Number(item.dailyProfit??(Number(item.price||0)*Number(item.rate||0)/100)) : Number(item.amount||0)*Number(item.dailyRate||0)/100;
+    return {days,amount:nfxRoundMoney(daily*days)};
   }
+  function nfxInvestmentDue(item, now) { return nfxAssetDue(item,now,'investment'); }
   function nfxBuildSettlementEvents(userDocs, referralDocs, now) {
     const users=new Map(userDocs.map(d=>[d.id,{id:d.id,data:d.data()||{}}]));
     const referralByAuth=new Map();
     referralDocs.forEach(d=>{const x=d.data()||{};if(x.authUid)referralByAuth.set(String(x.authUid),x);});
     const events=[];
     for (const [authUid,record] of users) {
-      const investments=Array.isArray(record.data.investments)?record.data.investments:[];
-      investments.forEach((investment,index)=>{
-        const due=nfxInvestmentDue(investment,now);
+      const assets=[
+        ...(Array.isArray(record.data.investments)?record.data.investments:[]).map((item,index)=>({item,index,kind:'investment'})),
+        ...(Array.isArray(record.data.ownedNfts)?record.data.ownedNfts:[]).map((item,index)=>({item,index,kind:'nft'}))
+      ];
+      assets.forEach(({item,index,kind})=>{
+        const due=nfxAssetDue(item,now,kind);
         if (!due.days || !due.amount) return;
-        const investmentId=String(investment.id||`index-${index}`);
+        const assetId=String(item.id||item.nftId||`${kind}-index-${index}`);
         const ancestors=[]; let parent=referralByAuth.get(authUid)?.parentAuthUid||record.data.referrerAuthUid||'';
         const seen=new Set([authUid]);
         for(let depth=0;depth<10 && parent;depth++){
@@ -4969,7 +5107,7 @@
           const parentEntry=referralByAuth.get(parent); parent=parentEntry?.parentAuthUid||'';
         }
         const commissions=ancestors.map(a=>({...a,amount:nfxRoundMoney(due.amount*a.rate/100)})).filter(a=>a.amount>0);
-        events.push({sourceAuthUid:authUid,investmentId,index,profit:due.amount,dueDays:due.days,ancestors:commissions});
+        events.push({sourceAuthUid:authUid,investmentId:assetId,assetId,index,kind,profit:due.amount,dueDays:due.days,ancestors:commissions});
       });
     }
     return events;
@@ -5050,7 +5188,7 @@
       const freshEvents=nfxBuildSettlementEvents(usersSnap.docs,refSnap.docs,Date.now());
       const usersById=new Map(usersSnap.docs.map(d=>[d.id,d]));
       for(let i=0;i<freshEvents.length;i++){
-        const event=freshEvents[i],markerId=`${day}_${nfxSettlementSafeId(event.sourceAuthUid)}_${nfxSettlementSafeId(event.investmentId)}`;
+        const event=freshEvents[i],markerId=`${day}_${nfxSettlementSafeId(event.sourceAuthUid)}_${event.kind==='nft'?'nft_':''}${nfxSettlementSafeId(event.investmentId)}`;
         const markerRef=doc(db,'dailySettlementItems',markerId);
         const sourceRef=doc(db,'users',event.sourceAuthUid);
         const ancestorRefs=event.ancestors.map(a=>({ ...a, ref:doc(db,'users',a.authUid) }));
@@ -5059,25 +5197,27 @@
           const markerSnap=await tx.get(markerRef);if(markerSnap.exists())return false;
           const sourceSnap=await tx.get(sourceRef);if(!sourceSnap.exists())return false;
           const ancestorSnaps=[];for(const a of ancestorRefs)ancestorSnaps.push({meta:a,snap:await tx.get(a.ref)});
-          const source=sourceSnap.data()||{},investments=Array.isArray(source.investments)?source.investments.slice():[];
-          let idx=investments.findIndex((it,j)=>String(it?.id||`index-${j}`)===event.investmentId);
+          const source=sourceSnap.data()||{};
+          const isNft=event.kind==='nft';
+          const assetList=(isNft?source.ownedNfts:source.investments);
+          const assets=Array.isArray(assetList)?assetList.slice():[];
+          let idx=assets.findIndex((it,j)=>String(it?.id||it?.nftId||`${event.kind}-index-${j}`)===event.assetId);
           if(idx<0)idx=event.index;
-          const investment=investments[idx],due=nfxInvestmentDue(investment,Date.now());
-          if(!investment||!due.days||!due.amount)return false;
-          const matured=investment.status==='Locked'&&Number(investment.unlockAtMs||0)>0&&Number(investment.unlockAtMs)<=Date.now();
-          const principalRelease=matured? nfxRoundMoney(Number(investment.amount||0)):0;
-          const updatedInvestment={...investment,settledDays:Math.max(0,Math.floor(Number(investment.settledDays||0)))+due.days,lastSettledDay:day,lastSettlementAmount:due.amount,...(matured?{status:'Unlocked',unlockedAt:new Date().toISOString(),principalReleasedAt:new Date().toISOString()}: {})};
-          investments[idx]=updatedInvestment;
+          const asset=assets[idx],due=nfxAssetDue(asset,Date.now(),event.kind);
+          if(!asset||!due.days||!due.amount)return false;
+          const matured=!isNft&&asset.status==='Locked'&&Number(asset.unlockAtMs||0)>0&&Number(asset.unlockAtMs)<=Date.now();
+          const principalRelease=matured?nfxRoundMoney(Number(asset.amount||0)):0;
+          assets[idx]={...asset,settledDays:Math.max(0,Math.floor(Number(asset.settledDays||0)))+due.days,lastSettledDay:day,lastSettlementAmount:due.amount,totalProfitEarned:nfxRoundMoney(Number(asset.totalProfitEarned??asset.profitEarned??asset.creditedProfit??0)+due.amount),...(matured?{status:'Unlocked',unlockedAt:new Date().toISOString(),principalReleasedAt:new Date().toISOString()}: {})};
           const sourceWallet=nfxRoundMoney(Number(source.walletBalance??source.usdt??0)+due.amount+principalRelease);
           const nextHold=nfxRoundMoney(Math.max(0,Number(source.holdBalance??source.hold??0)-principalRelease));
-          tx.update(sourceRef,{walletBalance:sourceWallet,usdt:sourceWallet,holdBalance:nextHold,dailyProfit:nfxRoundMoney(Number(source.dailyProfit||0)+due.amount),totalIncome:nfxRoundMoney(Number(source.totalIncome||0)+due.amount),investments,updatedAt:serverTimestamp()});
+          tx.update(sourceRef,{walletBalance:sourceWallet,usdt:sourceWallet,holdBalance:nextHold,dailyProfit:nfxRoundMoney(Number(source.dailyProfit||0)+due.amount),totalIncome:nfxRoundMoney(Number(source.totalIncome||0)+due.amount),[isNft?'ownedNfts':'investments']:assets,updatedAt:serverTimestamp()});
           let commissionTotal=0;const paid=[];
           for(const entry of ancestorSnaps){if(!entry.snap.exists())continue;const recipient=entry.snap.data()||{},commission=nfxRoundMoney(due.amount*entry.meta.rate/100);if(commission<=0)continue;
             const wallet=nfxRoundMoney(Number(recipient.walletBalance??recipient.usdt??0)+commission);
             tx.update(entry.meta.ref,{walletBalance:wallet,usdt:wallet,teamCommission:nfxRoundMoney(Number(recipient.teamCommission||0)+commission),teamIncome:nfxRoundMoney(Number(recipient.teamIncome||0)+commission),totalIncome:nfxRoundMoney(Number(recipient.totalIncome||0)+commission),updatedAt:serverTimestamp()});
             commissionTotal=nfxRoundMoney(commissionTotal+commission);paid.push({authUid:entry.meta.authUid,depth:entry.meta.depth+1,rate:entry.meta.rate,amount:commission});
           }
-          tx.set(markerRef,{settlementDate:day,sourceAuthUid:event.sourceAuthUid,investmentId:event.investmentId,dueDays:due.days,dailyProfit:due.amount,commissionTotal,commissions:paid,principalReleased:principalRelease,totalCredited:nfxRoundMoney(due.amount+commissionTotal+principalRelease),createdAt:serverTimestamp(),createdBy:auth.currentUser.uid});
+          tx.set(markerRef,{settlementDate:day,sourceAuthUid:event.sourceAuthUid,assetType:event.kind||'investment',investmentId:event.investmentId,dueDays:due.days,dailyProfit:due.amount,commissionTotal,commissions:paid,principalReleased:principalRelease,totalCredited:nfxRoundMoney(due.amount+commissionTotal+principalRelease),createdAt:serverTimestamp(),createdBy:auth.currentUser.uid});
           return true;
         });
         if(didProcess)processed++;else skipped++;
@@ -5889,8 +6029,33 @@
 
   window.adminApproveDeposit = async(id)=>{
     if(!window.__isVerifiedAdmin) return notify("Master Admin login required.");
-    try { await runTransaction(db,async tr=>{ const rr=doc(db,"depositRequests",id), rs=await tr.get(rr); if(!rs.exists()) throw new Error("Request not found."); const r=rs.data(); if(r.status!=="Pending") throw new Error("This request has already been processed."); const ur=doc(db,"users",r.authUid), us=await tr.get(ur); if(!us.exists()) throw new Error("Member account not found."); const u=us.data(); const credited=money2(Number(u.walletBalance??u.usdt??0)+Number(r.amount));tr.update(ur,{walletBalance:credited,usdt:credited,updatedAt:serverTimestamp()}); tr.update(rr,{status:"Approved",reviewedAt:serverTimestamp(),reviewedBy:auth.currentUser.uid,updatedAt:serverTimestamp()}); }); notify("Deposit approved and member balance credited."); await loadAdminRequests("deposit",document.getElementById("adminDepositSearch")?.value||""); }
-    catch(err){notify(err.message||"Deposit approval failed.");}
+    try {
+      await runTransaction(db,async tr=>{
+        const rr=doc(db,"depositRequests",id),rs=await tr.get(rr);if(!rs.exists())throw new Error("Request not found.");const r=rs.data();if(r.status!=="Pending")throw new Error("This request has already been processed.");
+        const ur=doc(db,"users",r.authUid),us=await tr.get(ur);if(!us.exists())throw new Error("Member account not found.");const u=us.data();
+        const settingsRef=doc(db,"platformSettings","global"),settingsSnap=await tr.get(settingsRef),cfg=settingsSnap.exists()?settingsSnap.data():{};
+        const amount=Number(r.amount),credited=money2(Number(u.walletBalance??u.usdt??0)+amount);
+        const alreadyProcessed=u.firstDepositBonusProcessed===true;
+        const tiers=Array.isArray(cfg.joiningBonusTiers)&&cfg.joiningBonusTiers.length?cfg.joiningBonusTiers:[{min:100,max:200,bonus:10},{min:200,max:400,bonus:15},{min:400,max:700,bonus:20},{min:700,max:1200,bonus:30},{min:1200,max:2500,bonus:100}];
+        let tierIndex=-1;
+        if(!alreadyProcessed) tierIndex=tiers.findIndex((t,i)=>amount>=Number(t.min||0)&&(i===0?amount<=Number(t.max||0):amount>Number(t.min||0)&&amount<=Number(t.max||0)));
+        const payouts=[];const ancestorRefs=[];const seen=new Set([String(r.authUid)]);let parent=String(u.referrerAuthUid||"");
+        for(let depth=0;depth<10&&parent;depth++){
+          if(seen.has(parent))break;seen.add(parent);const ar=doc(db,"users",parent),as=await tr.get(ar);if(!as.exists())break;const ad=as.data()||{};ancestorRefs.push({ref:ar,data:ad,authUid:parent,depth});parent=String(ad.referrerAuthUid||"");
+        }
+        let bonusPaid=false;
+        if(!alreadyProcessed&&tierIndex>=0){
+          const tier=tiers[tierIndex],pool=Math.max(0,Number(tier.bonus||0));
+          const topTier=tierIndex===4;const special=[100,50,40,30,20,10,6,5,3,2];
+          ancestorRefs.forEach(a=>{const rate=[30,27,24,21,18,15,12,9,6,3][a.depth]||0;const raw=topTier?special[a.depth]*(pool/100):pool*rate/100;const payout=money2(raw);if(payout>0)payouts.push({...a,amount:payout});});
+        }
+        // All transaction reads are complete before writes begin.
+        tr.update(ur,{walletBalance:credited,usdt:credited,firstDepositBonusProcessed:true,firstDepositBonusTier:tierIndex>=0?tierIndex:null,firstDepositBonusAmount:tierIndex>=0?Number(tiers[tierIndex].bonus||0):0,firstDepositBonusAt:serverTimestamp(),updatedAt:serverTimestamp()});
+        payouts.forEach(a=>{const wallet=money2(Number(a.data.walletBalance??a.data.usdt??0)+a.amount);tr.update(a.ref,{walletBalance:wallet,usdt:wallet,joiningBonus:money2(Number(a.data.joiningBonus||0)+a.amount),totalIncome:money2(Number(a.data.totalIncome||0)+a.amount),updatedAt:serverTimestamp()});});
+        tr.update(rr,{status:"Approved",reviewedAt:serverTimestamp(),reviewedBy:auth.currentUser.uid,joiningBonusTier:tierIndex>=0?tierIndex:null,joiningBonusPaid:payouts.reduce((sum,x)=>sum+x.amount,0),updatedAt:serverTimestamp()});
+      });
+      notify("Deposit approved. Eligible first-deposit joining bonuses were credited to downline wallets.");await loadAdminRequests("deposit",document.getElementById("adminDepositSearch")?.value||"");
+    }catch(err){notify(err.message||"Deposit approval failed.");}
   };
   window.adminRejectDeposit = async(id)=>{ if(!window.__isVerifiedAdmin)return notify("Master Admin login required."); try{await runTransaction(db,async tr=>{const rref=doc(db,"depositRequests",id),s=await tr.get(rref);if(!s.exists())throw new Error("Request not found.");if(s.data().status!=="Pending")throw new Error("Already processed.");tr.update(rref,{status:"Rejected",reviewedAt:serverTimestamp(),reviewedBy:auth.currentUser.uid,updatedAt:serverTimestamp()});});notify("Deposit request rejected; no balance was credited.");await loadAdminRequests("deposit",document.getElementById("adminDepositSearch")?.value||"");}catch(e){notify(e.message||"Reject failed.");}};
   window.adminPasteWithdrawalTxid = async(id)=>{
@@ -5905,6 +6070,9 @@
     const dnet=document.getElementById("dNet"); if(dnet)dnet.addEventListener("change",refreshDepositAddr);
   });
 
+    window.__nfxInvestmentRanges=investmentRanges.map(x=>({...x}));
+    window.renderNfxAdminPlanSettings?.();
+    window.renderNfxJoiningBonusTable?.();
     startPlatformSettingsListener();
 
   window.addEventListener("DOMContentLoaded", () => {
