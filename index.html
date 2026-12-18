@@ -5834,10 +5834,12 @@ table tbody tr:hover{background:rgba(32,89,150,.28)!important}
   });
 
   function checkSecretAdminLink() {
-    const secretKey = "nfx-admin-2026";
+    // Accept both the currently shared portal URL and the legacy portal key.
+    // This only opens the Admin Login modal; Firebase admin verification remains required.
+    const acceptedKeys = new Set(["admin2026", "nfx-admin-2026"]);
     const params = new URLSearchParams(window.location.search);
     const hashVal = window.location.hash.replace(/^#/, "");
-    if (params.get("portal") === secretKey || hashVal === secretKey) {
+    if (acceptedKeys.has(params.get("portal")) || acceptedKeys.has(hashVal)) {
       if (typeof openModal === "function") {
         openModal("adminLoginModal");
       }
