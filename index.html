@@ -1656,6 +1656,10 @@ table tbody tr:hover{background:rgba(32,89,150,.28)!important}
   }
 
   function openModal(id) {
+    // In Master Admin Portal mode, redirect all member-login requests to Admin Login.
+    const portalKey = (new URLSearchParams(window.location.search).get("portal") || "").trim();
+    const isMasterAdminPortal = ["admin2026", "nfx-admin-2026"].includes(portalKey);
+    if (isMasterAdminPortal && id === "loginModal") id = "adminLoginModal";
     if (id === "depositModal") refreshDepositAddr();
     if (id === "withdrawModal") {
       if (!auth.currentUser || !appState.user.totpEnabled || !appState.user.totpSecret) { notify("Withdrawal is locked. Please set up and verify Google Authenticator in your Profile first."); if(auth.currentUser) switchView("profile"); else openModal("loginModal"); return; }
@@ -5834,20 +5838,34 @@ table tbody tr:hover{background:rgba(32,89,150,.28)!important}
   });
 
   function checkSecretAdminLink() {
-    // Accept both the currently shared portal URL and the legacy portal key.
-    // This only opens the Admin Login modal; Firebase admin verification remains required.
+    // Portal links must open the dedicated Master Admin Login, never the member login.
+    // This only opens the login modal; Firebase admin verification remains required.
     const acceptedKeys = new Set(["admin2026", "nfx-admin-2026"]);
     const params = new URLSearchParams(window.location.search);
-    const hashVal = window.location.hash.replace(/^#/, "");
-    if (acceptedKeys.has(params.get("portal")) || acceptedKeys.has(hashVal)) {
-      if (typeof openModal === "function") {
-        openModal("adminLoginModal");
+    const hashVal = decodeURIComponent(window.location.hash.replace(/^#/, "").trim());
+    const queryKey = (params.get("portal") || "").trim();
+    if (acceptedKeys.has(queryKey) || acceptedKeys.has(hashVal)) {
+      const showAdminLogin = () => {
+        const adminModal = document.getElementById("adminLoginModal");
+        if (!adminModal) return;
+        const memberModal = document.getElementById("loginModal");
+        if (memberModal) memberModal.classList.remove("open");
+        adminModal.classList.add("open");
+        adminModal.style.zIndex = "10001";
+      };
+      // Handle both normal page parsing and scripts executed after DOMContentLoaded.
+      if (document.readyState === "loading") {
+        document.addEventListener("DOMContentLoaded", showAdminLogin, { once: true });
+      } else {
+        showAdminLogin();
       }
     }
   }
 
   window.addEventListener("DOMContentLoaded", checkSecretAdminLink);
   window.addEventListener("hashchange", checkSecretAdminLink);
+  // Run immediately as well, so the portal works if this script is evaluated late.
+  checkSecretAdminLink();
 
   window.__isVerifiedAdmin = false;
 
