@@ -5235,39 +5235,57 @@ table tbody tr:hover{background:rgba(32,89,150,.28)!important}
       return exact[0];
     };
     try{
-      if(status)status.textContent="Checking both member accounts…";
-      const [child,parent]=await Promise.all([resolveExact(childQuery,"Existing member"),resolveExact(parentQuery,"Referral owner")]);
+      if(status)status.textContent="Checking both member accounts and rebuilding the D1–D10 referral tree…";
+      const [child,parent,allUsersSnap,directorySnap]=await Promise.all([
+        resolveExact(childQuery,"Existing member"),resolveExact(parentQuery,"Referral owner"),
+        getDocs(collection(db,"users")),getDocs(collection(db,"referralCodes"))
+      ]);
       const childId=String(child.docId||child.authUid),parentId=String(parent.docId||parent.authUid);
       if(!childId||!parentId)throw new Error("Could not resolve both Firebase Auth UIDs.");
       if(childId===parentId)throw new Error("A member cannot be assigned to their own referral team.");
-      const directorySnap=await getDocs(collection(db,"referralCodes"));
-      const parentMap=new Map(directorySnap.docs.map(d=>{const v=d.data()||{};return [String(v.authUid||""),String(v.parentAuthUid||"")];}));
-      let cursor=parentId;const seen=new Set();
-      while(cursor&&!seen.has(cursor)){if(cursor===childId)throw new Error("This assignment would create a referral cycle. Choose another owner.");seen.add(cursor);cursor=parentMap.get(cursor)||"";}
-      const childRef=doc(db,"users",childId),parentRef=doc(db,"users",parentId);
-      const childCode=String(child.referralCode||("NFXR-"+childId.replace(/[^a-z0-9]/gi,"").slice(-8).toUpperCase()));
-      const parentCode=String(parent.referralCode||("NFXR-"+parentId.replace(/[^a-z0-9]/gi,"").slice(-8).toUpperCase()));
-      const oldParentId=String(child.referrerAuthUid||"");
-      const countDirect=(ownerId)=>directorySnap.docs.filter(d=>String(d.data()?.parentAuthUid||"")===ownerId && String(d.data()?.authUid||"")!==childId).length;
-      const nextParentCount=countDirect(parentId)+1;
-      const oldParentCount=oldParentId&&oldParentId!==parentId?countDirect(oldParentId):null;
-      await runTransaction(db,async tx=>{
-        const refsToRead=[tx.get(childRef),tx.get(parentRef)];
-        const oldParentRef=oldParentId&&oldParentId!==parentId?doc(db,"users",oldParentId):null;
-        if(oldParentRef)refsToRead.push(tx.get(oldParentRef));
-        const snaps=await Promise.all(refsToRead);
-        const cs=snaps[0],ps=snaps[1],os=snaps[2];
-        if(!cs.exists()||!ps.exists())throw new Error("One of the member records no longer exists.");
-        const c=cs.data()||{},p=ps.data()||{};
-        if(childId===parentId)throw new Error("A member cannot be assigned to themselves.");
-        tx.update(childRef,{referralCode:childCode,referrerAuthUid:parentId,referrerUid:String(p.uid||""),invitedBy:parentCode,updatedAt:serverTimestamp()});
-        tx.update(parentRef,{teamMembers:nextParentCount,directTeam:nextParentCount,updatedAt:serverTimestamp()});
-        if(oldParentRef&&os?.exists())tx.update(oldParentRef,{teamMembers:Math.max(0,oldParentCount),directTeam:Math.max(0,oldParentCount),updatedAt:serverTimestamp()});
-        tx.set(doc(db,"referralCodes",childCode),{authUid:childId,uid:String(c.uid||child.uid||""),referralCode:childCode,parentAuthUid:parentId,parentReferralCode:parentCode,isActive:(Array.isArray(c.investments)&&c.investments.some(inv=>inv&&inv.status==="Locked"&&Number(inv.amount||0)>0)),updatedAt:serverTimestamp()},{merge:true});
-        tx.set(doc(db,"referralCodes",parentCode),{authUid:parentId,uid:String(p.uid||parent.uid||""),referralCode:parentCode,parentAuthUid:p.referrerAuthUid||null,parentReferralCode:p.invitedBy||null,updatedAt:serverTimestamp()},{merge:true});
+      const usersById=new Map(allUsersSnap.docs.map(d=>[d.id,{id:d.id,...(d.data()||{})}]));
+      const directoryByAuth=new Map(directorySnap.docs.map(d=>{const v=d.data()||{};return [String(v.authUid||""),{id:d.id,...v}]}));
+      const authByAlias=new Map();
+      usersById.forEach((u,id)=>[id,u.authUid,u.uid,u.memberUid,u.username,u.usernameLower,u.email,u.referralCode].filter(Boolean).forEach(v=>authByAlias.set(String(v).trim().toUpperCase(),id)));
+      directorySnap.docs.forEach(d=>{const v=d.data()||{},id=authByAlias.get(String(v.authUid||"").trim().toUpperCase())||String(v.authUid||"");if(id)[d.id,v.referralCode,v.uid,v.username,v.email].filter(Boolean).forEach(a=>authByAlias.set(String(a).trim().toUpperCase(),id));});
+      const parentMap=new Map();
+      usersById.forEach((u,id)=>{
+        const indexed=directoryByAuth.get(id)||{};
+        const raw=indexed.parentAuthUid||u.referrerAuthUid||authByAlias.get(String(u.invitedBy||u.referrerUid||u.parentReferralCode||"").trim().toUpperCase())||"";
+        parentMap.set(id,String(raw||""));
       });
-      if(status)status.textContent=`Assigned ${child.username||child.uid||childId} under ${parent.username||parent.uid||parentId}. Referral tree updated.`;
-      notify(`Existing member assigned to ${parent.username||parent.uid||"Referral Owner"}'s team successfully.`);
+      const oldParentId=parentMap.get(childId)||String(child.referrerAuthUid||"");
+      parentMap.set(childId,parentId);
+      let cursor=parentId;const cycleSeen=new Set();
+      while(cursor&&!cycleSeen.has(cursor)){if(cursor===childId)throw new Error("This assignment would create a referral cycle. Choose another owner.");cycleSeen.add(cursor);cursor=parentMap.get(cursor)||"";}
+      // Recalculate real descendants (D1–D10) for both the old and new upline chains.
+      const totalCounts=new Map(),directCounts=new Map();
+      for(const memberId of usersById.keys()){
+        let ancestor=parentMap.get(memberId)||"";const seen=new Set([memberId]);let depth=0;
+        while(ancestor&&depth<10&&!seen.has(ancestor)){
+          seen.add(ancestor);totalCounts.set(ancestor,(totalCounts.get(ancestor)||0)+1);
+          if(depth===0)directCounts.set(ancestor,(directCounts.get(ancestor)||0)+1);
+          ancestor=parentMap.get(ancestor)||"";depth++;
+        }
+      }
+      const affected=new Set();
+      for(const root of [oldParentId,parentId]){let id=root,depth=0,seen=new Set();while(id&&depth<10&&!seen.has(id)){seen.add(id);affected.add(id);id=parentMap.get(id)||"";depth++;}}
+      const childRef=doc(db,"users",childId),childCode=String(child.referralCode||("NFXR-"+childId.replace(/[^a-z0-9]/gi,"").slice(-8).toUpperCase()));
+      const parentData=usersById.get(parentId)||parent,parentCode=String(parentData.referralCode||("NFXR-"+parentId.replace(/[^a-z0-9]/gi,"").slice(-8).toUpperCase()));
+      const affectedRefs=[...affected].map(id=>({id,ref:doc(db,"users",id)}));
+      await runTransaction(db,async tx=>{
+        const childSnap=await tx.get(childRef);if(!childSnap.exists())throw new Error("Existing member record no longer exists.");
+        const parentSnap=await tx.get(doc(db,"users",parentId));if(!parentSnap.exists())throw new Error("Referral owner record no longer exists.");
+        const ancestorSnaps=[];for(const item of affectedRefs){if(item.id===parentId)continue;ancestorSnaps.push({item,snap:await tx.get(item.ref)});}
+        const c=childSnap.data()||{},p=parentSnap.data()||{};
+        tx.update(childRef,{referralCode:childCode,referrerAuthUid:parentId,referrerUid:String(p.uid||""),invitedBy:parentCode,updatedAt:serverTimestamp()});
+        tx.set(doc(db,"referralCodes",childCode),{authUid:childId,uid:String(c.uid||child.uid||""),username:c.username||child.username||"",email:c.email||child.email||"",referralCode:childCode,parentAuthUid:parentId,parentReferralCode:parentCode,isActive:(Array.isArray(c.investments)&&c.investments.some(inv=>inv&&inv.status==="Locked"&&Number(inv.amount||0)>0)),updatedAt:serverTimestamp()},{merge:true});
+        tx.set(doc(db,"referralCodes",parentCode),{authUid:parentId,uid:String(p.uid||parent.uid||""),username:p.username||parent.username||"",email:p.email||parent.email||"",referralCode:parentCode,parentAuthUid:parentMap.get(parentId)||null,parentReferralCode:(directoryByAuth.get(parentId)?.parentReferralCode||p.invitedBy||null),updatedAt:serverTimestamp()},{merge:true});
+        tx.update(doc(db,"users",parentId),{teamMembers:totalCounts.get(parentId)||0,directTeam:directCounts.get(parentId)||0,updatedAt:serverTimestamp()});
+        ancestorSnaps.forEach(({item,snap})=>{if(snap.exists())tx.update(item.ref,{teamMembers:totalCounts.get(item.id)||0,directTeam:directCounts.get(item.id)||0,updatedAt:serverTimestamp()});});
+      });
+      if(status)status.textContent=`Assigned ${child.username||child.uid||childId} under ${parent.username||parent.uid||parentId}. D1–D10 counts recalculated for all affected leaders.`;
+      notify(`Member assigned successfully. D1–D10 team counts refreshed for the affected leaders.`);
       await window.syncReferralDirectoryForAdmin?.();
       await window.loadAdminMemberDownline(parentId);
     }catch(err){console.error("Admin referral assignment failed:",err);if(status)status.textContent=`Assignment failed: ${err.message||err}`;notify(err.message||"Could not assign existing member.");}
@@ -5769,7 +5787,12 @@ table tbody tr:hover{background:rgba(32,89,150,.28)!important}
         [d.id,x.referralCode,x.uid,x.username,x.email].filter(Boolean)
           .forEach(k=>sponsorLookup.set(normSponsor(k),resolved));
       });
-      const resolveSponsor=member=>{
+      const directoryParentByAuth=new Map();
+      directorySnap.docs.forEach(d=>{const v=d.data()||{};if(v.authUid)directoryParentByAuth.set(String(v.authUid),String(v.parentAuthUid||""));});
+      const resolveSponsor=(member,memberAuthUid="")=>{
+        // The indexed parent chain is authoritative for Admin-assigned legacy members.
+        const indexedParent=directoryParentByAuth.get(String(memberAuthUid||""));
+        if(indexedParent)return indexedParent;
         const candidates=[
           member?.referrerAuthUid, member?.parentAuthUid, member?.sponsorAuthUid,
           member?.referrerUid, member?.invitedBy, member?.sponsorUid,
@@ -5780,7 +5803,6 @@ table tbody tr:hover{background:rgba(32,89,150,.28)!important}
           const key=normSponsor(candidate); if(!key) continue;
           const found=identityLookup.get(key)||sponsorLookup.get(key);
           if(found) return found;
-          // A stored Auth UID can be used directly even when the identity index is incomplete.
           if(allUsersSnap.docs.some(d=>d.id===String(candidate).trim())) return String(candidate).trim();
         }
         return "";
@@ -5798,10 +5820,10 @@ table tbody tr:hover{background:rgba(32,89,150,.28)!important}
         const tiers=(savedTiers||[{min:100,max:200,bonus:10},{min:200,max:400,bonus:15},{min:400,max:700,bonus:20},{min:700,max:1200,bonus:30},{min:1200,max:2500,bonus:100}]).map(t=>({min:Number(t.min),max:Number(t.max),bonus:Number(t.bonus)})).filter(t=>Number.isFinite(t.min)&&Number.isFinite(t.max)&&Number.isFinite(t.bonus)&&t.min>=0&&t.max>t.min&&t.bonus>=0);
         let tierIndex=-1;
         if(!alreadyProcessed) tierIndex=tiers.findIndex((t,i)=>amount>=t.min&&(i===0?amount<=t.max:amount>t.min&&amount<=t.max));
-        const payouts=[];const ancestorRefs=[];const seen=new Set([String(r.authUid)]);let parent=resolveSponsor(u);
+        const payouts=[];const ancestorRefs=[];const seen=new Set([String(r.authUid)]);let parent=resolveSponsor(u,r.authUid);
         for(let depth=0;depth<10&&parent;depth++){
           if(seen.has(parent))break;seen.add(parent);const ar=doc(db,"users",parent),as=await tr.get(ar);if(!as.exists())break;
-          const ad=as.data()||{};ancestorRefs.push({ref:ar,data:ad,authUid:parent,depth});parent=resolveSponsor(ad);
+          const ad=as.data()||{};ancestorRefs.push({ref:ar,data:ad,authUid:parent,depth});parent=resolveSponsor(ad,parent);
         }
         if(!alreadyProcessed&&tierIndex>=0){
           const tier=tiers[tierIndex];
@@ -5848,7 +5870,11 @@ table tbody tr:hover{background:rgba(32,89,150,.28)!important}
       const identityLookup=new Map(),sponsorLookup=new Map(),normSponsor=v=>String(v||"").trim().toUpperCase();
       allUsersSnap.docs.forEach(d=>{const x=d.data()||{};[d.id,x.authUid,x.uid,x.memberUid,x.username,x.email,x.referralCode,x.referral].filter(Boolean).forEach(k=>identityLookup.set(normSponsor(k),d.id));});
       directorySnap.docs.forEach(d=>{const x=d.data()||{},raw=String(x.authUid||"");if(!raw)return;const resolved=identityLookup.get(normSponsor(raw))||raw;[d.id,x.referralCode,x.uid,x.username,x.email].filter(Boolean).forEach(k=>sponsorLookup.set(normSponsor(k),resolved));});
-      const resolveSponsor=member=>{
+      const directoryParentByAuth=new Map();
+      directorySnap.docs.forEach(d=>{const v=d.data()||{};if(v.authUid)directoryParentByAuth.set(String(v.authUid),String(v.parentAuthUid||""));});
+      const resolveSponsor=(member,memberAuthUid="")=>{
+        const indexedParent=directoryParentByAuth.get(String(memberAuthUid||""));
+        if(indexedParent)return indexedParent;
         for(const candidate of [member?.referrerAuthUid,member?.parentAuthUid,member?.sponsorAuthUid,member?.referrerUid,member?.invitedBy,member?.sponsorUid,member?.referredBy,member?.referrerCode,member?.sponsorCode,member?.parentReferralCode,member?.parentUid]){
           const key=normSponsor(candidate); if(!key) continue;
           const found=identityLookup.get(key)||sponsorLookup.get(key);
@@ -5870,10 +5896,10 @@ table tbody tr:hover{background:rgba(32,89,150,.28)!important}
           const tiers=Array.isArray(cfg.joiningBonusTiers)&&cfg.joiningBonusTiers.length?cfg.joiningBonusTiers:[{min:100,max:200,bonus:10},{min:200,max:400,bonus:15},{min:400,max:700,bonus:20},{min:700,max:1200,bonus:30},{min:1200,max:2500,bonus:100}];
           const tierIndex=Number(r.joiningBonusTier),pool=Number(u.firstDepositBonusAmount||tiers[tierIndex]?.bonus||0);
           if(!(pool>0))return {paid:0,skip:true};
-          const ancestors=[],seen=new Set([String(r.authUid)]);let parent=resolveSponsor(u);
+          const ancestors=[],seen=new Set([String(r.authUid)]);let parent=resolveSponsor(u,r.authUid);
           for(let depth=0;depth<10&&parent;depth++){
             if(seen.has(parent))break;seen.add(parent);const ar=doc(db,"users",parent),as=await tr.get(ar);if(!as.exists())break;
-            const ad=as.data()||{};ancestors.push({ref:ar,data:ad,authUid:parent,depth});parent=resolveSponsor(ad);
+            const ad=as.data()||{};ancestors.push({ref:ar,data:ad,authUid:parent,depth});parent=resolveSponsor(ad,parent);
           }
           if(!ancestors.length)return {paid:0,skip:true};
           const savedPayouts=Array.isArray(r.joiningBonusPayouts)&&r.joiningBonusPayouts.length===10?r.joiningBonusPayouts:(Array.isArray(u.firstDepositBonusPayouts)&&u.firstDepositBonusPayouts.length===10?u.firstDepositBonusPayouts:(nfxReadSavedJoiningBonusPayout(cfg,tierIndex)||(tierIndex===tiers.length-1?NFX_DEFAULT_JOINING_TOP_AMOUNTS:Array.from({length:10},(_,i)=>Math.max(0,pool-i)))));
