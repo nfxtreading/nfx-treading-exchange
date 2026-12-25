@@ -4126,6 +4126,26 @@ table tbody tr:hover{background:rgba(32,89,150,.28)!important}
   window.onRegister = async function(e) {
     e.preventDefault();
     const form = e.currentTarget;
+    const registrationNotice = (message) => {
+      const el = document.getElementById("toastBanner");
+      if (el) {
+        el.textContent = String(message || "Registration could not be completed.");
+        el.classList.add("show");
+        clearTimeout(window.__toastTimer);
+        window.__toastTimer = setTimeout(() => el.classList.remove("show"), 4500);
+      } else {
+        let box = document.getElementById("nfxRegistrationNotice");
+        if (!box) {
+          box = document.createElement("div"); box.id = "nfxRegistrationNotice";
+          box.style.cssText = "position:fixed;top:16px;left:50%;transform:translateX(-50%);z-index:100000;max-width:92vw;padding:12px 16px;border:1px solid #d6a84b;border-radius:10px;background:#101827;color:#fff;font-size:14px;box-shadow:0 8px 28px #0008";
+          document.body.appendChild(box);
+        }
+        box.textContent = String(message || "Registration could not be completed.");
+        box.style.display = "block";
+        clearTimeout(window.__nfxRegistrationNoticeTimer);
+        window.__nfxRegistrationNoticeTimer = setTimeout(() => { box.style.display = "none"; }, 4500);
+      }
+    };
     const submitBtn = form?.querySelector('button[type="submit"]');
     if (submitBtn?.disabled) return;
     const u = document.getElementById("rUser").value.trim();
@@ -4133,10 +4153,10 @@ table tbody tr:hover{background:rgba(32,89,150,.28)!important}
     const p1 = document.getElementById("rPass").value;
     const p2 = document.getElementById("rPass2").value;
     const inv = (document.getElementById("rInv")?.value || "").trim();
-    if (!/^[a-zA-Z0-9_]{3,20}$/.test(u)) return notify("Username must be 3–20 characters using letters, numbers or underscore.");
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(em)) return notify("Enter a valid email address.");
-    if (p1 !== p2) return notify("Passwords do not match.");
-    if (p1.length < 6) return notify("Password must be at least 6 characters.");
+    if (!/^[a-zA-Z0-9]{3,20}$/.test(u)) return registrationNotice("Username must be 3–20 characters and use English letters or numbers only. No spaces or symbols.");
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(em)) return registrationNotice("Enter a valid email address.");
+    if (p1 !== p2) return registrationNotice("Passwords do not match.");
+    if (!/^[A-Za-z0-9@]{6,}$/.test(p1)) return registrationNotice("Password must be at least 6 characters and may contain English letters, numbers and @ only.");
     if (submitBtn) { submitBtn.disabled = true; submitBtn.dataset.originalText = submitBtn.textContent; submitBtn.textContent = "Creating Account…"; }
     try {
       const unameLower = u.toLowerCase();
@@ -4186,35 +4206,42 @@ table tbody tr:hover{background:rgba(32,89,150,.28)!important}
         joiningBonus: 0, status: "active", createdAt: serverTimestamp()
       };
       try {
-        // Registration writes only the new member's own account and username mapping.
-        // Downline counts are calculated from the public referral directory, avoiding cross-member wallet/profile access.
+        // Registration writes the new member profile, username mapping and referral-directory index atomically.
+        // No existing member wallet or profile is modified.
         await runTransaction(db, async tx => {
           tx.set(doc(db, "users", authUid), userDocData);
           tx.set(doc(db, "usernames", unameLower), { authUid, uid: memberUid, email: em, createdAt: serverTimestamp() });
+          // Save the public referral-directory record atomically with registration.
+          // This is what the Referral Owner's live Team Members listener counts.
+          tx.set(doc(db, "referralCodes", referralCode), {
+            authUid, uid: memberUid, username: u, email: em, referralCode,
+            parentAuthUid: referrer ? referrer.authUid : null,
+            parentReferralCode: referrer ? (referrer.referralCode || null) : null,
+            isActive: false, createdAt: serverTimestamp(), joinedAt: serverTimestamp()
+          });
         });
       } catch (firestoreError) {
         await deleteUser(cred.user).catch(() => {});
         throw firestoreError;
       }
-      // Optional public lookup index; failure must never block a successful member registration.
-      setDoc(doc(db,"referralCodes",referralCode),{authUid,uid:memberUid,referralCode,parentAuthUid:referrer ? referrer.authUid : null,parentReferralCode:referrer ? (referrer.referralCode || null) : null,createdAt:serverTimestamp()},{merge:true})
-        .catch(err=>console.warn("Referral lookup index not saved; legacy lookup will be used:",err));
       applyUserDocToUI(userDocData);
       startUserRealtimeListener(authUid);
       closeModal("registerModal");
-      notify(`Registration successful! Welcome ${u}.`);
+      registrationNotice(`Registration successful! Welcome ${u}.`);
     } catch (err) {
       const msg = String(err?.message || "");
       console.error("Member registration failed:", err);
       const code = String(err?.code || "");
-      let friendly = msg || "Registration failed.";
+      let friendly = "We could not complete registration. Please check your details and try again. If the problem continues, contact Support.";
+      if (/Referral code was not found/i.test(msg)) friendly = "This referral code was not found. Please check it and try again.";
+      else if (/You cannot use your own referral code/i.test(msg)) friendly = "You cannot register using your own referral code.";
       if (code === "auth/email-already-in-use") friendly = "This email is already registered. Please Login or use another email.";
       else if (code === "auth/invalid-email") friendly = "The email address is invalid. Please check it.";
       else if (code === "auth/weak-password") friendly = "Password is too weak. Use at least 6 characters.";
       else if (code === "auth/network-request-failed") friendly = "Network connection failed. Check your internet and try again.";
-      else if (code === "permission-denied" || /Missing or insufficient permissions/i.test(msg)) friendly = "Firestore permission denied while saving the new member. Check users/{uid}, usernames/{username}, and referralCodes rules. Details: " + (code || "permission-denied");
+      else if (code === "permission-denied" || /Missing or insufficient permissions/i.test(msg)) friendly = "Your account details could not be saved right now. Please try again in a moment. If this continues, contact Support and share reference: REG-SAVE-01.";
       else if (code === "already-exists" || /already exists/i.test(msg)) friendly = "This username is already taken. Please choose another username.";
-      notify(friendly);
+      registrationNotice(friendly);
     } finally {
       if (submitBtn) { submitBtn.disabled = false; submitBtn.textContent = submitBtn.dataset.originalText || "Create Account"; }
     }
