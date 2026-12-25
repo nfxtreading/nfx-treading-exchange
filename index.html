@@ -4365,12 +4365,17 @@ table tbody tr:hover{background:rgba(32,89,150,.28)!important}
       const usersSnap = await getDocs(collection(db, "users"));
       const rows = usersSnap.docs.map(d => ({authUid:d.id, ...(d.data() || {})})).filter(u => u.referralCode);
       for (let i=0; i<rows.length; i+=350) {
-        await Promise.all(rows.slice(i,i+350).map(u => setDoc(doc(db,"referralCodes",String(u.referralCode)), {
-          authUid:u.authUid, uid:String(u.uid || ""), username:String(u.username || ""), email:String(u.email || ""), referralCode:String(u.referralCode),
-          parentAuthUid:u.referrerAuthUid || null, parentReferralCode:u.invitedBy || null,
+        await Promise.all(rows.slice(i,i+350).map(u => {
+          const normalizedCode = String(u.referralCode || "").trim().toUpperCase();
+          const parentCode = String(u.invitedBy || "").trim().toUpperCase();
+          if (!normalizedCode) return Promise.resolve();
+          return setDoc(doc(db,"referralCodes",normalizedCode), {
+          authUid:u.authUid, uid:String(u.uid || ""), username:String(u.username || ""), email:String(u.email || ""), referralCode:normalizedCode,
+          parentAuthUid:u.referrerAuthUid || null, parentReferralCode:parentCode || null,
           isActive:(Array.isArray(u.investments) && u.investments.some(inv=>inv && inv.status==="Locked" && Number(inv.amount||0)>0)),
           joinedAt:u.createdAt||u.registeredAt||null, updatedAt:serverTimestamp()
-        }, {merge:true})));
+        }, {merge:true});
+        }));
       }
       console.info(`Referral directory synced: ${rows.length} member(s).`);
     } catch (err) { console.error("Referral directory admin sync failed:", err); }
