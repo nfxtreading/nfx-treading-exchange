@@ -3663,6 +3663,11 @@ table tbody tr:hover{background:rgba(32,89,150,.28)!important}
     }
     const userRef = doc(db, "users", authUid);
     unsubUserDoc = onSnapshot(userRef, (snap) => {
+      if (!snap.exists()) {
+        console.error("Authenticated Firebase account has no users profile:", authUid);
+        notify("Login session found, but the real Member profile is missing. Contact Admin; do not register again with the same account.");
+        return;
+      }
       if (snap.exists()) {
         const userData = snap.data();
         applyUserDocToUI(userData);
@@ -3687,6 +3692,7 @@ table tbody tr:hover{background:rgba(32,89,150,.28)!important}
       }
     }, (err) => {
       console.error("User snapshot error:", err);
+      notify(err?.code === "permission-denied" ? "Member profile read denied. Check Firestore users/{Firebase UID} read rule." : "Member profile could not sync from Firebase. Check internet and Firebase status.");
     });
   }
 
@@ -4310,19 +4316,30 @@ table tbody tr:hover{background:rgba(32,89,150,.28)!important}
 
   window.onLogin = async function(e) {
     e.preventDefault();
-    const email = document.getElementById("lIdent").value.trim().toLowerCase();
-    const pass = document.getElementById("lPass").value;
+    const email = String(document.getElementById("lIdent")?.value || "").trim().toLowerCase();
+    const pass = document.getElementById("lPass")?.value || "";
     if (!email || !pass) return notify("Enter your registered email and password.");
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-      return notify("Please enter your registered email address. Username and NFX UID login are disabled for account security.");
+      return notify("এই Login ফর্মে বর্তমানে Registered Email ও Password ব্যবহার করুন। Username/UID lookup চালু নেই।");
     }
     try {
       const cred = await signInWithEmailAndPassword(auth, email, pass);
+      // Confirm the real Firestore member profile before showing a successful login.
+      // This prevents Firebase Auth success from leaving the UI in the Guest state.
+      const memberSnap = await getDoc(doc(db, "users", cred.user.uid));
+      if (!memberSnap.exists()) {
+        await signOut(auth);
+        resetGuestAccountState();
+        throw new Error("Firebase Auth login succeeded, but users/" + cred.user.uid + " profile was not found. Existing member data was not changed.");
+      }
+      applyUserDocToUI(memberSnap.data() || {});
       startUserRealtimeListener(cred.user.uid);
       closeModal("loginModal");
-      notify("Login successful!");
+      notify("Member account loaded successfully.");
     } catch (err) {
-      console.error("Member sign-in failed:",err); notify("Login could not be completed. Check your login details and try again.");
+      console.error("Member sign-in/profile load failed:",err);
+      const msg = String(err?.message || "");
+      notify(msg.includes("profile was not found") ? "Login credentials are valid, but this Firebase account has no matching users profile. Please contact Admin; no new Guest account was created." : (err?.code === "permission-denied" ? "Member profile read was denied by Firestore Rules. Check users/{Firebase UID} get permission." : "Login could not be completed. Check your email, password and internet connection."));
     }
   };
 
