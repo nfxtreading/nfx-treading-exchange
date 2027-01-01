@@ -1919,6 +1919,7 @@ main.container > section:not(#view-home):not(#view-reservationPlans):not(#view-j
   window.__nfxReservationPlans = window.__nfxReservationPlans || NFX_RESERVATION_DEFAULT_PLANS.map(x=>({...x}));
   const nfxReservationDateFromDate = d => new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Kolkata',year:'numeric',month:'2-digit',day:'2-digit'}).format(d);
   const nfxReservationDate = () => nfxReservationDateFromDate(new Date());
+  const nfxReservationDayKey = dateString => Number(String(dateString||nfxReservationDate()).replace(/-/g,''));
   const nfxReservationMoney = n => (Number(n)||0).toFixed(2);
   function nfxReservationPlanFor(balance, plans=window.__nfxReservationPlans) { const b=Number(balance)||0; return (plans||[]).find(p=>b>=Number(p.min)&&b<=Number(p.max)) || null; }
   function nfxReservationRenderPage() {
@@ -1993,9 +1994,9 @@ main.container > section:not(#view-home):not(#view-reservationPlans):not(#view-j
         const plan=nfxReservationPlanFor(balance,plans);if(!plan)throw new Error('No reservation plan matches your current balance.');
         const actualAmount=Math.min(balance,Math.max(100,amount)),actualRate=String(plan.name)===String(localPlan.name)?rate:Number((Number(plan.minRate)+Math.random()*(Number(plan.maxRate)-Number(plan.minRate))).toFixed(4));
         const profit=Math.round(actualAmount*actualRate)/100,nextBalance=Math.round((balance+profit)*100)/100,planIndex=plans.findIndex(p=>String(p.name)===String(plan.name));
-        const record={authUid:uid,memberUid:String(data.uid||''),date:today,plan:String(plan.name||'Reservation Plan'),planIndex,amount:actualAmount,rate:actualRate,profit,balanceBefore:balance,balanceAfter:nextBalance,status:'SUCCESS',createdAtMs:Date.now(),createdAt:serverTimestamp()};
+        const record={authUid:uid,memberUid:String(data.uid||''),date:today,dayKey:nfxReservationDayKey(today),plan:String(plan.name||'Reservation Plan'),planIndex,amount:actualAmount,rate:actualRate,profit,balanceBefore:balance,balanceAfter:nextBalance,status:'SUCCESS',createdAtMs:Date.now(),createdAt:serverTimestamp()};
         tx.update(userRef,{walletBalance:nextBalance,usdt:nextBalance,updatedAt:serverTimestamp(),reservationLastDate:today,lastReservationId:reservationRef.id});
-        tx.set(reservationRef,record);tx.set(lockRef,{authUid:uid,reservationId:reservationRef.id,date:today,lastReservationAt:serverTimestamp(),updatedAt:serverTimestamp()});
+        tx.set(reservationRef,record);tx.set(lockRef,{authUid:uid,reservationId:reservationRef.id,date:today,dayKey:nfxReservationDayKey(today),lastReservationAt:serverTimestamp(),updatedAt:serverTimestamp()});
         return {amount:actualAmount,rate:actualRate,profit,nextBalance,plan:record.plan};
       });
       reservationStarted=true;appState.user.usdt=result.nextBalance;appState.user.walletBalance=result.nextBalance;renderWalletPanel?.();
@@ -2020,8 +2021,8 @@ main.container > section:not(#view-home):not(#view-reservationPlans):not(#view-j
             const lockData=lockSnap.data()||{};
             if(String(lockData.date||'')===today||(lockData.lastReservationAt?.toDate&&nfxReservationDateFromDate(lockData.lastReservationAt.toDate())===today))return;
           }
-          const failedRecord={authUid:uid,memberUid:String(appState.user?.uid||''),date:today,plan:String(localPlan.name||'Reservation Plan'),amount:Number(amount),rate:Number(rate),profit:0,balanceBefore:localBalance,balanceAfter:localBalance,status:'FAILED',failureReason:String(failureMessage).slice(0,240),createdAtMs:failedAt,createdAt:serverTimestamp()};
-          tx.set(reservationRef,failedRecord);tx.set(lockRef,{authUid:uid,reservationId:reservationRef.id,date:today,lastReservationAt:serverTimestamp(),updatedAt:serverTimestamp()});
+          const failurePlans=window.__nfxReservationPlans||NFX_RESERVATION_DEFAULT_PLANS;const failurePlanIndex=failurePlans.findIndex(p=>String(p.name)===String(localPlan.name));const failedRecord={authUid:uid,memberUid:String(appState.user?.uid||''),date:today,dayKey:nfxReservationDayKey(today),plan:String(localPlan.name||'Reservation Plan'),planIndex:failurePlanIndex,amount:Number(amount),rate:Number(rate),profit:0,balanceBefore:localBalance,balanceAfter:localBalance,status:'FAILED',failureReason:String(failureMessage).slice(0,240),createdAtMs:failedAt,createdAt:serverTimestamp()};
+          tx.set(reservationRef,failedRecord);tx.set(lockRef,{authUid:uid,reservationId:reservationRef.id,date:today,dayKey:nfxReservationDayKey(today),lastReservationAt:serverTimestamp(),updatedAt:serverTimestamp()});
         });
         failureSaved=true;
       }catch(historyError){console.error('Failed reservation history/lock could not be saved. Deploy the matching Firestore Rules:',historyError);}
@@ -2960,7 +2961,6 @@ main.container > section:not(#view-home):not(#view-reservationPlans):not(#view-j
     }finally{if(btn){btn.disabled=false;btn.textContent=btn.dataset.oldText||'Save Token Settings';delete btn.dataset.oldText;}}
   };
   window.saveAdminMarketSettings = async function(){
-    if(!window.__isVerifiedAdmin||!auth.currentUser)return notify("Master Admin Firebase session required. Please sign in again.");
     appState.token.change24h=document.getElementById("inChg24").value.trim()||"0%";
     const nfx=coinsList.find(c=>c.symbol==="NFX"); if(nfx)nfx.chg=parseFloat(appState.token.change24h)||0;
     const market={liquidity:document.getElementById("inLiq").value.trim(),marketCap:document.getElementById("inMcap").value.trim(),totalSupply:document.getElementById("inTotalSup").value.trim(),circulatingSupply:document.getElementById("inCircSup").value.trim(),volume24h:document.getElementById("inVol").value.trim(),change24h:appState.token.change24h,tokenStatus:document.getElementById("inTokStatus").value,telegramChannel:document.getElementById("inTgCh").value.trim(),telegramBot:document.getElementById("inTgBot").value.trim()};
@@ -4471,8 +4471,6 @@ main.container > section:not(#view-home):not(#view-reservationPlans):not(#view-j
       const cfg = snap.data();
       if(cfg.popupSettings && typeof cfg.popupSettings === "object"){window.nfxPopupSettings=cfg.popupSettings; nfxRenderPopupEditor();}
       window.__legacyNfxSettings = cfg;
-      // Apply the shared NFX market metadata to every member-facing market surface.
-      window.applyNfxSharedMarketSettings?.(cfg);
       if(Array.isArray(cfg.reservationPlans)&&cfg.reservationPlans.length===8){window.__nfxReservationPlans=cfg.reservationPlans.map((p,i)=>({name:String(p.name||`Plan ${i+1}`),min:Number(p.min),max:Number(p.max),minRate:Number(p.minRate),maxRate:Number(p.maxRate)}));window.renderNfxReservationPlanEditor?.();window.renderNfxReservationPage?.();}
       if(cfg.reservationOffer&&typeof cfg.reservationOffer==='object')window.renderNfxReservationOffer?.(cfg.reservationOffer);
       if (Array.isArray(cfg.investmentRanges) && cfg.investmentRanges.length) { investmentRanges=cfg.investmentRanges.map((x,i)=>({name:String(x.name||`Plan ${i+1}`),min:Number(x.min),max:Number(x.max),rate:Number(x.rate),...(Number(x.days)>0?{days:Number(x.days)}:{})})); window.__nfxInvestmentRanges=investmentRanges.map(x=>({...x})); if(typeof renderPlansTable==="function")renderPlansTable(); if(typeof window.renderNfxAdminPlanSettings==="function")window.renderNfxAdminPlanSettings(); }
@@ -4595,11 +4593,10 @@ main.container > section:not(#view-home):not(#view-reservationPlans):not(#view-j
       window.__nfxSettingsLoaded=true;const rawCfg=snap.data()||{};
       window.__nfxSettingsHasPriceConfig = (rawCfg.nfxAutoPrice!==undefined || rawCfg.currentPrice!==undefined || rawCfg.startPrice!==undefined || rawCfg.tokenName!==undefined);
       const cfg={...(window.__legacyNfxSettings||{}),...rawCfg};
-      window.applyNfxSharedMarketSettings?.(cfg);
       if(cfg.tokenName)appState.token.name=cfg.tokenName;if(cfg.tokenSymbol)appState.token.symbol=cfg.tokenSymbol;
       if(cfg.startPrice!==undefined)appState.token.startPrice=Number(cfg.startPrice);
       [["inTokName",cfg.tokenName],["inTokSym",cfg.tokenSymbol],["inStartPrice",cfg.startPrice],["inCurrPrice",cfg.currentPrice]].forEach(([id,v])=>{const el=document.getElementById(id);if(el&&v!==undefined)el.value=v;});
-      if(cfg.currentPrice!==undefined&&Number(cfg.currentPrice)>0){appState.token.price=Number(cfg.currentPrice);addNfxPriceSample(Number(cfg.currentPrice));window.updateNfxMarketPrice?.(Number(cfg.currentPrice),Number(cfg.change24h));}
+      if(cfg.currentPrice!==undefined&&Number(cfg.currentPrice)>0){appState.token.price=Number(cfg.currentPrice);addNfxPriceSample(Number(cfg.currentPrice));}
       if(cfg.nfxLogo)window.applyNfxTokenLogo?.(cfg.nfxLogo);
       if(Array.isArray(cfg.nfxPriceHistory)&&!window.__nfxHistorySeeded){window.__nfxHistorySeeded=true;window.__nfxLiveSamples=[];cfg.nfxPriceHistory.forEach(x=>{if(x&&Number.isFinite(Number(x.price)))addNfxPriceSample(Number(x.price),Number(x.ts)||Date.now());});}
       if(cfg.nfxAutoPrice&&typeof cfg.nfxAutoPrice==="object"){
@@ -7304,31 +7301,6 @@ main.container > section:not(#view-home):not(#view-reservationPlans):not(#view-j
     window.applyNfxTokenLogo?.(window.__nfxLogoData || "");
   };
 
-  // One canonical renderer for NFX market metadata saved by Master Admin.
-  // Accepts formatted values such as "$50,000,000" and "25,000,000 NFX".
-  function nfxMarketNumericValue(value) {
-    if (typeof value === "number") return Number.isFinite(value) ? value : 0;
-    const raw=String(value??"").trim().replace(/,/g,"");
-    const match=raw.match(/[-+]?(?:\d+\.?\d*|\.\d+)\s*[KMBT]?/i);
-    if(!match)return 0;
-    const token=match[0].replace(/\s/g,"");
-    const amount=parseFloat(token);
-    const suffix=token.slice(-1).toUpperCase();
-    const multiplier=({K:1e3,M:1e6,B:1e9,T:1e12})[suffix]||1;
-    return Number.isFinite(amount)?amount*multiplier:0;
-  }
-  window.applyNfxSharedMarketSettings = function(cfg={}) {
-    const t=Array.isArray(WORLD_TOKENS)?WORLD_TOKENS[0]:null;
-    if(!t)return;
-    if(cfg.tokenName!==undefined)t.name=String(cfg.tokenName||"NFX Token");
-    if(cfg.tokenSymbol!==undefined)t.symbol=String(cfg.tokenSymbol||"NFX").toUpperCase();
-    if(cfg.currentPrice!==undefined&&Number(cfg.currentPrice)>0)t.price=Number(cfg.currentPrice);
-    if(cfg.change24h!==undefined)t.change24h=nfxMarketNumericValue(cfg.change24h);
-    if(cfg.marketCap!==undefined)t.marketCap=nfxMarketNumericValue(cfg.marketCap);
-    if(cfg.volume24h!==undefined)t.volume24h=nfxMarketNumericValue(cfg.volume24h);
-    renderSixTokens();
-    window.renderGlobalMarketTable?.();
-  };
   window.updateNfxMarketPrice = function(price, change24h) {
     const p = Number(price);
     if (!(p > 0)) return;
