@@ -1987,7 +1987,12 @@ main.container > section:not(#view-home):not(#view-reservationPlans):not(#view-j
       const result=await runTransaction(db,async tx=>{
         const [userSnap,settingsSnap,resSnap,lockSnap]=await Promise.all([tx.get(userRef),tx.get(settingsRef),tx.get(reservationRef),tx.get(lockRef)]);
         if(!userSnap.exists())throw new Error('Member account was not found.');
-        if(resSnap.exists())throw new Error('TODAY_ALREADY_COMPLETED');
+        if(resSnap.exists()){
+          const existingReservation=resSnap.data()||{};
+          if(existingReservation.status==='SUCCESS')throw new Error('TODAY_ALREADY_COMPLETED');
+          if(existingReservation.status==='FAILED')throw new Error('PREVIOUS_FAILED_NEEDS_ADMIN_RESET');
+          throw new Error('RESERVATION_RECORD_ALREADY_EXISTS');
+        }
         if(lockSnap.exists()){const lockData=lockSnap.data()||{};if(String(lockData.date||'')===today||(lockData.lastReservationAt?.toDate&&nfxReservationDateFromDate(lockData.lastReservationAt.toDate())===today))throw new Error('TODAY_ALREADY_COMPLETED');}
         const data=userSnap.data()||{},balance=Number(data.walletBalance??data.usdt??0);if(balance<100)throw new Error('Minimum balance of 100 USDT is required.');
         const plans=Array.isArray(settingsSnap.data()?.reservationPlans)&&settingsSnap.data().reservationPlans.length===8?settingsSnap.data().reservationPlans:NFX_RESERVATION_DEFAULT_PLANS;
@@ -2008,37 +2013,43 @@ main.container > section:not(#view-home):not(#view-reservationPlans):not(#view-j
       const failureMessage=e?.message==='TODAY_ALREADY_COMPLETED'?'Today’s reservation has already been used.':(e?.message||'Please try again.');
       if(e?.message==='TODAY_ALREADY_COMPLETED'){
         btn.dataset.processing='';btn.dataset.completed='1';btn.dataset.completedDate=today;btn.disabled=true;btn.textContent='TODAY COMPLETED';
-        if(est)est.textContent='— USDT';if(status)status.textContent='Today’s reservation attempt is already complete.';
+        if(est)est.textContent='— USDT';if(status)status.textContent='Today’s successful reservation is already complete.';
         await window.loadNfxReservationHistory(false);nfxShowReservationResult(false,null,failureMessage);return;
       }
-      // A failed attempt is itself the one daily reservation. Persist the FAILED history and lock atomically.
-      let failureSaved=false;const failedAt=Date.now();
-      try{
-        await runTransaction(db,async tx=>{
-          const [existingSnap,lockSnap,userSnap,settingsSnap]=await Promise.all([tx.get(reservationRef),tx.get(lockRef),tx.get(userRef),tx.get(settingsRef)]);
-          if(existingSnap.exists())return;
-          if(lockSnap.exists()){
-            const lockData=lockSnap.data()||{};
-            if(String(lockData.date||'')===today||(lockData.lastReservationAt?.toDate&&nfxReservationDateFromDate(lockData.lastReservationAt.toDate())===today))return;
-          }
-          if(!userSnap.exists())throw new Error('Member account was not found; failed attempt could not be recorded.');
-          const failedUser=userSnap.data()||{},failureBalance=Number(failedUser.walletBalance??failedUser.usdt??0);
-          const configuredPlans=settingsSnap.data()?.reservationPlans;
-          const failurePlans=Array.isArray(configuredPlans)&&configuredPlans.length===8&&configuredPlans.every(p=>p&&Number(p.min)>=100&&Number(p.max)>=Number(p.min)&&Number(p.minRate)>=0&&Number(p.maxRate)>=Number(p.minRate)&&Number(p.maxRate)<=100)?configuredPlans:NFX_RESERVATION_DEFAULT_PLANS;
-          const failurePlan=nfxReservationPlanFor(failureBalance,failurePlans)||NFX_RESERVATION_DEFAULT_PLANS.find(p=>failureBalance>=p.min&&failureBalance<=p.max)||NFX_RESERVATION_DEFAULT_PLANS[0];
-          const failurePlanIndex=failurePlans.findIndex(p=>String(p.name)===String(failurePlan.name));
-          const failedAmount=Math.max(0,Math.min(failureBalance,Math.max(0,Number(amount)||0)));
-          const failedRate=Math.min(Number(failurePlan.maxRate),Math.max(Number(failurePlan.minRate),Number(rate)||Number(failurePlan.minRate)));
-          const failedRecord={authUid:uid,memberUid:String(failedUser.uid||''),date:today,dayKey:nfxReservationDayKey(today),plan:String(failurePlan.name||'Reservation Plan'),planIndex:failurePlanIndex>=0?failurePlanIndex:0,amount:failedAmount,rate:failedRate,profit:0,balanceBefore:failureBalance,balanceAfter:failureBalance,status:'FAILED',failureReason:String(failureMessage).slice(0,240),createdAtMs:failedAt,createdAt:serverTimestamp()};
-          tx.set(reservationRef,failedRecord);tx.set(lockRef,{authUid:uid,reservationId:reservationRef.id,date:today,dayKey:nfxReservationDayKey(today),lastReservationAt:serverTimestamp(),updatedAt:serverTimestamp()});
-        });
-        failureSaved=true;
-      }catch(historyError){console.error('Failed reservation history/lock could not be saved. Deploy the matching Firestore Rules:',historyError);}
-      btn.dataset.processing='';btn.dataset.completed='1';btn.dataset.completedDate=today;btn.disabled=true;btn.textContent='TODAY COMPLETED';btn.style.background='';
-      window.__nfxReservationPreview=null;if(est)est.textContent='— USDT';if(bal)bal.textContent=nfxReservationMoney(localBalance)+' USDT';
-      if(status)status.textContent=failureSaved?'Reservation failed. Today is completed; no profit was earned.':'Reservation failed and could not be recorded. Please contact support; do not retry today.';
-      if(preview){preview.textContent='FAILED · 0.00 USDT profit';}
-      nfxShowReservationResult(false,null,failureSaved?failureMessage:`${failureMessage} (Failed history could not be saved. Updated Firestore Rules are required.)`);
+      if(e?.message==='PREVIOUS_FAILED_NEEDS_ADMIN_RESET'){
+        btn.dataset.processing='';btn.disabled=true;btn.textContent='ADMIN RESET REQUIRED';
+        if(est)est.textContent='— USDT';if(status)status.textContent='Previous failed reservation record requires administrator reset. No profit was credited.';
+        nfxShowReservationResult(false,null,'Previous FAILED record and daily lock must be reset by an administrator before retrying.');
+        return;
+      }
+      // Technical transaction failures must NOT create a daily lock or a FAILED
+      // reservation record. A permission/configuration error is not a completed
+      // reservation and must never consume the member's daily attempt.
+      const errorCode=String(e?.code||'unknown');
+      const errorMessage=String(e?.message||'Please try again.');
+      console.error('NFX reservation diagnostic:',{
+        code:errorCode,
+        message:errorMessage,
+        name:e?.name||'Error',
+        uid,
+        reservationId:reservationRef.id,
+        date:today
+      });
+      btn.dataset.processing='';
+      btn.disabled=false;
+      btn.textContent='TRY AGAIN';
+      btn.style.background='';
+      window.__nfxReservationPreview=null;
+      if(est)est.textContent='— USDT';
+      if(bal)bal.textContent=nfxReservationMoney(localBalance)+' USDT';
+      if(status)status.textContent=e?.message==='PREVIOUS_FAILED_NEEDS_ADMIN_RESET'
+        ? 'A previous failed record is blocking today. Admin reset is required; no wallet profit was credited.'
+        : `Reservation was not completed (${errorCode}). No daily lock was created by this failed attempt.`;
+      if(preview)preview.textContent='NOT COMPLETED · 0.00 USDT profit';
+      nfxShowReservationResult(false,null,
+        e?.message==='PREVIOUS_FAILED_NEEDS_ADMIN_RESET'
+          ? 'Previous FAILED record and daily lock must be reset by an administrator before retrying.'
+          : `${errorMessage} [${errorCode}]`);
       await window.loadNfxReservationHistory(false);
     }
   };
