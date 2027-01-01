@@ -1950,7 +1950,7 @@ main.container > section:not(#view-home):not(#view-reservationPlans):not(#view-j
   window.renderNfxReservationPlanEditor=function(){const body=document.getElementById('adminReservationPlansBody');if(!body)return;const plans=window.__nfxReservationPlans||NFX_RESERVATION_DEFAULT_PLANS;body.innerHTML=plans.map((p,i)=>`<tr><td><b>Plan ${i+1}</b></td><td><input type="number" min="0" step="0.01" id="nfxResMin${i}" value="${Number(p.min)}" style="width:125px"></td><td><input type="number" min="0" step="0.01" id="nfxResMax${i}" value="${Number(p.max)}" style="width:125px"></td><td><input type="number" min="0" step="0.01" id="nfxResMinRate${i}" value="${Number(p.minRate)}" style="width:105px"></td><td><input type="number" min="0" step="0.01" id="nfxResMaxRate${i}" value="${Number(p.maxRate)}" style="width:105px"></td></tr>`).join('');};
   window.saveNfxReservationPlans=async function(){
     if(!window.__isVerifiedAdmin)return notify('Master Admin login required.');const plans=[];
-    for(let i=0;i<8;i++){const get=id=>Number(document.getElementById(id)?.value);const p={name:`Plan ${i+1}`,min:get(`nfxResMin${i}`),max:get(`nfxResMax${i}`),minRate:get(`nfxResMinRate${i}`),maxRate:get(`nfxResMaxRate${i}`)};if(![p.min,p.max,p.minRate,p.maxRate].every(Number.isFinite)||p.min<0||p.max<p.min||p.minRate<0||p.maxRate<p.minRate){notify(`Please check Plan ${i+1}.`);return;}plans.push(p);}
+    for(let i=0;i<8;i++){const get=id=>Number(document.getElementById(id)?.value);const p={name:`Plan ${i+1}`,min:get(`nfxResMin${i}`),max:get(`nfxResMax${i}`),minRate:get(`nfxResMinRate${i}`),maxRate:get(`nfxResMaxRate${i}`)};if(![p.min,p.max,p.minRate,p.maxRate].every(Number.isFinite)||p.min<100||p.max<p.min||p.minRate<0||p.maxRate<p.minRate||p.maxRate>100){notify(`Please check Plan ${i+1}. Minimum amount must be at least 100 and rates must be between 0 and 100.`);return;}plans.push(p);}
     for(let i=1;i<8;i++)if(plans[i].min<=plans[i-1].max){notify(`Plan ${i+1} must start above Plan ${i} maximum.`);return;}
     const status=document.getElementById('adminReservationPlansStatus');if(status)status.textContent='Saving…';try{await setDoc(doc(db,'platformSettings','global'),{reservationPlans:plans,reservationPlansUpdatedAt:Date.now(),reservationPlansUpdatedBy:auth.currentUser?.uid||''},{merge:true});window.__nfxReservationPlans=plans;nfxReservationRenderPage();if(status)status.textContent='Saved and synced to member devices.';notify('Reservation plans saved and synced.');}catch(e){if(status)status.textContent='Save failed: '+(e?.message||'Firestore error');notify('Could not save Reservation Plans.');}
   };
@@ -1992,7 +1992,7 @@ main.container > section:not(#view-home):not(#view-reservationPlans):not(#view-j
         const data=userSnap.data()||{},balance=Number(data.walletBalance??data.usdt??0);if(balance<100)throw new Error('Minimum balance of 100 USDT is required.');
         const plans=Array.isArray(settingsSnap.data()?.reservationPlans)&&settingsSnap.data().reservationPlans.length===8?settingsSnap.data().reservationPlans:NFX_RESERVATION_DEFAULT_PLANS;
         const plan=nfxReservationPlanFor(balance,plans);if(!plan)throw new Error('No reservation plan matches your current balance.');
-        const actualAmount=Math.min(balance,Math.max(100,amount)),actualRate=String(plan.name)===String(localPlan.name)?rate:Number((Number(plan.minRate)+Math.random()*(Number(plan.maxRate)-Number(plan.minRate))).toFixed(4));
+        const actualAmount=Math.min(balance,Math.max(100,amount)),actualRate=Number((Number(plan.minRate)+Math.random()*(Number(plan.maxRate)-Number(plan.minRate))).toFixed(4));
         const profit=Math.round(actualAmount*actualRate)/100,nextBalance=Math.round((balance+profit)*100)/100,planIndex=plans.findIndex(p=>String(p.name)===String(plan.name));
         const record={authUid:uid,memberUid:String(data.uid||''),date:today,dayKey:nfxReservationDayKey(today),plan:String(plan.name||'Reservation Plan'),planIndex,amount:actualAmount,rate:actualRate,profit,balanceBefore:balance,balanceAfter:nextBalance,status:'SUCCESS',createdAtMs:Date.now(),createdAt:serverTimestamp()};
         tx.update(userRef,{walletBalance:nextBalance,usdt:nextBalance,updatedAt:serverTimestamp(),reservationLastDate:today,lastReservationId:reservationRef.id});
@@ -2015,13 +2015,21 @@ main.container > section:not(#view-home):not(#view-reservationPlans):not(#view-j
       let failureSaved=false;const failedAt=Date.now();
       try{
         await runTransaction(db,async tx=>{
-          const [existingSnap,lockSnap]=await Promise.all([tx.get(reservationRef),tx.get(lockRef)]);
+          const [existingSnap,lockSnap,userSnap,settingsSnap]=await Promise.all([tx.get(reservationRef),tx.get(lockRef),tx.get(userRef),tx.get(settingsRef)]);
           if(existingSnap.exists())return;
           if(lockSnap.exists()){
             const lockData=lockSnap.data()||{};
             if(String(lockData.date||'')===today||(lockData.lastReservationAt?.toDate&&nfxReservationDateFromDate(lockData.lastReservationAt.toDate())===today))return;
           }
-          const failurePlans=window.__nfxReservationPlans||NFX_RESERVATION_DEFAULT_PLANS;const failurePlanIndex=failurePlans.findIndex(p=>String(p.name)===String(localPlan.name));const failedRecord={authUid:uid,memberUid:String(appState.user?.uid||''),date:today,dayKey:nfxReservationDayKey(today),plan:String(localPlan.name||'Reservation Plan'),planIndex:failurePlanIndex,amount:Number(amount),rate:Number(rate),profit:0,balanceBefore:localBalance,balanceAfter:localBalance,status:'FAILED',failureReason:String(failureMessage).slice(0,240),createdAtMs:failedAt,createdAt:serverTimestamp()};
+          if(!userSnap.exists())throw new Error('Member account was not found; failed attempt could not be recorded.');
+          const failedUser=userSnap.data()||{},failureBalance=Number(failedUser.walletBalance??failedUser.usdt??0);
+          const configuredPlans=settingsSnap.data()?.reservationPlans;
+          const failurePlans=Array.isArray(configuredPlans)&&configuredPlans.length===8&&configuredPlans.every(p=>p&&Number(p.min)>=100&&Number(p.max)>=Number(p.min)&&Number(p.minRate)>=0&&Number(p.maxRate)>=Number(p.minRate)&&Number(p.maxRate)<=100)?configuredPlans:NFX_RESERVATION_DEFAULT_PLANS;
+          const failurePlan=nfxReservationPlanFor(failureBalance,failurePlans)||NFX_RESERVATION_DEFAULT_PLANS.find(p=>failureBalance>=p.min&&failureBalance<=p.max)||NFX_RESERVATION_DEFAULT_PLANS[0];
+          const failurePlanIndex=failurePlans.findIndex(p=>String(p.name)===String(failurePlan.name));
+          const failedAmount=Math.max(0,Math.min(failureBalance,Math.max(0,Number(amount)||0)));
+          const failedRate=Math.min(Number(failurePlan.maxRate),Math.max(Number(failurePlan.minRate),Number(rate)||Number(failurePlan.minRate)));
+          const failedRecord={authUid:uid,memberUid:String(failedUser.uid||''),date:today,dayKey:nfxReservationDayKey(today),plan:String(failurePlan.name||'Reservation Plan'),planIndex:failurePlanIndex>=0?failurePlanIndex:0,amount:failedAmount,rate:failedRate,profit:0,balanceBefore:failureBalance,balanceAfter:failureBalance,status:'FAILED',failureReason:String(failureMessage).slice(0,240),createdAtMs:failedAt,createdAt:serverTimestamp()};
           tx.set(reservationRef,failedRecord);tx.set(lockRef,{authUid:uid,reservationId:reservationRef.id,date:today,dayKey:nfxReservationDayKey(today),lastReservationAt:serverTimestamp(),updatedAt:serverTimestamp()});
         });
         failureSaved=true;
